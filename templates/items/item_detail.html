@@ -40,9 +40,7 @@
 
             <div class="mt-5 pt-5 border-t border-slate-100">
                 <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Description</h2>
-                <p class="mt-2 text-sm text-slate-700 whitespace-pre-line">
-                    {{ item.description|default:"No additional description provided." }}
-                </p>
+                <p class="mt-2 text-sm text-slate-700 whitespace-pre-line">{{ item.description|default:"No additional description provided." }}</p>
             </div>
 
             <div class="mt-5 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-sm">
@@ -59,8 +57,31 @@
     </div>
 
     <div class="space-y-4">
+        {% if approved_request %}
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-emerald-900">Request Approved</h2>
+                    {% if approved_request.is_overdue %}
+                        <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 border border-rose-200">
+                            Overdue
+                        </span>
+                    {% endif %}
+                </div>
+                <p class="text-xs text-emerald-800 mt-1">
+                    Pickup from <strong>{{ approved_request.requested_from|date:"M j, Y" }}</strong> &bull;
+                    Return due <strong>{{ approved_request.due_date|date:"M j, Y" }}</strong>
+                </p>
+                <div class="mt-3 pt-3 border-t border-emerald-200 text-sm text-emerald-950 space-y-1">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Owner Contact</p>
+                    <p><strong>Phone:</strong> {{ item.owner.profile.phone|default:"Not provided" }}</p>
+                    <p><strong>Area:</strong> {{ item.owner.profile.area|default:item.area }}</p>
+                </div>
+            </div>
+        {% endif %}
+
         <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
-            <h2 class="text-lg font-bold text-slate-900">Borrow this item</h2>
+            <h2 class="text-lg font-bold text-slate-900">Request to borrow</h2>
+
             {% if not user.is_authenticated %}
                 <p class="text-sm text-slate-600 mt-2">Log in or sign up to send a borrow request with your pickup and return dates.</p>
                 <div class="mt-4 flex gap-2">
@@ -69,8 +90,33 @@
                 </div>
             {% elif user == item.owner %}
                 <p class="text-sm text-slate-600 mt-2">This is your item. Manage incoming borrow requests from your Dashboard.</p>
+                <a href="{% url 'dashboard' %}" class="mt-4 inline-flex w-full justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+                    Go to Dashboard
+                </a>
             {% else %}
-                <p class="text-sm text-slate-500 mt-2">Borrow request form will be enabled in the next step.</p>
+                {% if user_pending_request %}
+                    <div class="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                        You have a pending request for {{ user_pending_request.requested_from|date:"M j" }} &ndash; {{ user_pending_request.due_date|date:"M j" }}.
+                    </div>
+                {% endif %}
+                <form method="post" class="mt-4 space-y-3">
+                    {% csrf_token %}
+                    {% for field in form %}
+                        <div>
+                            <label for="{{ field.id_for_label }}" class="block text-xs font-medium text-slate-700 mb-1">
+                                {{ field.label }}
+                            </label>
+                            {{ field }}
+                            {% for error in field.errors %}
+                                <p class="text-xs text-rose-600 mt-1">{{ error }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                    <button type="submit" class="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+                        Send Borrow Request
+                    </button>
+                </form>
+                <p class="text-xs text-slate-400 mt-3">Owner contact details are revealed once your request is approved.</p>
             {% endif %}
         </div>
     </div>

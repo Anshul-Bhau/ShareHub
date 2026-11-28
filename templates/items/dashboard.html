@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Dashboard</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Track approvals, return deadlines, and your active borrows.</p>
+    </div>
+    <a href="{% url 'item_create' %}" class="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+        + List an Item
+    </a>
+</div>
+
+<div class="border-b border-slate-200 mb-6 flex gap-6">
+    <a href="?tab=incoming" class="pb-3 text-sm font-semibold border-b-2 transition-colors {% if active_tab == 'incoming' %}border-emerald-600 text-emerald-700{% else %}border-transparent text-slate-500 hover:text-slate-700{% endif %}">
+        Requests for my items
+        <span class="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{{ incoming_requests|length }}</span>
+        {% if overdue_incoming_count %}
+            <span class="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">{{ overdue_incoming_count }} overdue</span>
+        {% endif %}
+    </a>
+    <a href="?tab=outgoing" class="pb-3 text-sm font-semibold border-b-2 transition-colors {% if active_tab == 'outgoing' %}border-emerald-600 text-emerald-700{% else %}border-transparent text-slate-500 hover:text-slate-700{% endif %}">
+        My borrow requests
+        <span class="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{{ outgoing_requests|length }}</span>
+        {% if overdue_outgoing_count %}
+            <span class="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">{{ overdue_outgoing_count }} overdue</span>
+        {% endif %}
+    </a>
+</div>
+
+{% if active_tab == 'incoming' %}
+    {% if incoming_requests %}
+        <div class="space-y-4">
+            {% for req in incoming_requests %}
+                <div class="bg-white border {% if req.is_overdue %}border-rose-300{% else %}border-slate-200{% endif %} rounded-xl p-5 shadow-sm">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <a href="{% url 'item_detail' req.item.pk %}" class="text-base font-bold text-slate-900 hover:text-emerald-700">
+                                    {{ req.item.title }}
+                                </a>
+                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border {% if req.status == 'Approved' %}bg-emerald-50 text-emerald-700 border-emerald-200{% elif req.status == 'Pending' %}bg-amber-50 text-amber-800 border-amber-200{% elif req.status == 'Returned' %}bg-slate-100 text-slate-700 border-slate-200{% else %}bg-rose-50 text-rose-700 border-rose-200{% endif %}">
+                                    {{ req.status }}
+                                </span>
+                                {% if req.is_overdue %}
+                                    <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 border border-rose-300">
+                                        Overdue
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <p class="text-sm text-slate-600">
+                                Requested by <strong>{{ req.borrower.username }}</strong>
+                                <span class="text-xs text-slate-500">({{ req.borrower.profile.returned_on_time_count }} returned on time)</span>
+                            </p>
+                            <p class="text-xs text-slate-500">
+                                Dates: <strong>{{ req.requested_from|date:"M j, Y" }}</strong> &rarr; Due <strong>{{ req.due_date|date:"M j, Y" }}</strong>
+                                {% if req.returned_at %} &bull; Returned {{ req.returned_at|date:"M j, Y" }}{% endif %}
+                            </p>
+                            {% if req.message %}
+                                <p class="text-sm text-slate-700 bg-slate-50 rounded-lg px-3 py-2 mt-2 border border-slate-100">"{{ req.message }}"</p>
+                            {% endif %}
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            {% if req.status == 'Pending' %}
+                                <form method="post" action="{% url 'request_action' req.pk 'approve' %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors">
+                                        Approve
+                                    </button>
+                                </form>
+                                <form method="post" action="{% url 'request_action' req.pk 'decline' %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+                                        Decline
+                                    </button>
+                                </form>
+                            {% elif req.status == 'Approved' %}
+                                <form method="post" action="{% url 'request_action' req.pk 'return' %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition-colors">
+                                        Mark Returned
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center">
+            <p class="text-base font-semibold text-slate-700">No requests for your items yet</p>
+            <p class="text-sm text-slate-500 mt-1">When neighbours request to borrow your listed items, they will appear here.</p>
+        </div>
+    {% endif %}
+{% else %}
+    {% if outgoing_requests %}
+        <div class="space-y-4">
+            {% for req in outgoing_requests %}
+                <div class="bg-white border {% if req.is_overdue %}border-rose-300{% else %}border-slate-200{% endif %} rounded-xl p-5 shadow-sm">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <a href="{% url 'item_detail' req.item.pk %}" class="text-base font-bold text-slate-900 hover:text-emerald-700">
+                                    {{ req.item.title }}
+                                </a>
+                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border {% if req.status == 'Approved' %}bg-emerald-50 text-emerald-700 border-emerald-200{% elif req.status == 'Pending' %}bg-amber-50 text-amber-800 border-amber-200{% elif req.status == 'Returned' %}bg-slate-100 text-slate-700 border-slate-200{% else %}bg-rose-50 text-rose-700 border-rose-200{% endif %}">
+                                    {{ req.status }}
+                                </span>
+                                {% if req.is_overdue %}
+                                    <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 border border-rose-300">
+                                        Overdue
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <p class="text-sm text-slate-600">
+                                Owner: <strong>{{ req.item.owner.username }}</strong> &bull; Area: {{ req.item.area }}
+                            </p>
+                            <p class="text-xs text-slate-500">
+                                Dates: <strong>{{ req.requested_from|date:"M j, Y" }}</strong> &rarr; Due <strong>{{ req.due_date|date:"M j, Y" }}</strong>
+                                {% if req.returned_at %} &bull; Returned {{ req.returned_at|date:"M j, Y" }}{% endif %}
+                            </p>
+                        </div>
+
+                        {% if req.status == 'Approved' %}
+                            <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-950 shrink-0">
+                                <p class="font-semibold text-emerald-800">Owner Contact (Approved)</p>
+                                <p class="mt-0.5">Phone: <strong>{{ req.item.owner.profile.phone|default:"Not provided" }}</strong></p>
+                                <p>Area: {{ req.item.owner.profile.area|default:req.item.area }}</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center">
+            <p class="text-base font-semibold text-slate-700">You haven't requested any items yet</p>
+            <p class="text-sm text-slate-500 mt-1">Browse items in your neighbourhood and send a borrow request.</p>
+            <a href="{% url 'item_list' %}" class="mt-4 inline-flex items-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                Browse Items
+            </a>
+        </div>
+    {% endif %}
+{% endif %}
+{% endblock %}

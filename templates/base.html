@@ -11,32 +11,32 @@
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div class="flex items-center gap-6">
-                    <a href="/" class="flex items-center gap-2 text-lg font-bold text-emerald-700 tracking-tight">
+                    <a href="{% url 'item_list' %}" class="flex items-center gap-2 text-lg font-bold text-emerald-700 tracking-tight">
                         <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white text-sm font-bold">S</span>
                         <span>ShareHub</span>
                     </a>
                     <div class="flex items-center gap-4 text-sm font-medium text-slate-600">
-                        <a href="/" class="hover:text-emerald-700 transition-colors">Browse</a>
+                        <a href="{% url 'item_list' %}" class="hover:text-emerald-700 transition-colors">Browse</a>
                         {% if user.is_authenticated %}
-                            <a href="/items/add/" class="hover:text-emerald-700 transition-colors">List Item</a>
-                            <a href="/dashboard/" class="hover:text-emerald-700 transition-colors">Dashboard</a>
+                            <a href="{% url 'item_create' %}" class="hover:text-emerald-700 transition-colors">List Item</a>
+                            <a href="{% url 'dashboard' %}" class="hover:text-emerald-700 transition-colors">Dashboard</a>
                         {% endif %}
                     </div>
                 </div>
                 <div class="flex items-center gap-3 text-sm">
                     {% if user.is_authenticated %}
-                        <a href="/profile/" class="text-slate-600 hover:text-emerald-700 font-medium">
+                        <a href="{% url 'profile' %}" class="text-slate-600 hover:text-emerald-700 font-medium">
                             {{ user.username }}{% if user.profile.area %} <span class="text-slate-400">({{ user.profile.area }})</span>{% endif %}
                         </a>
-                        <form method="post" action="/accounts/logout/" class="inline">
+                        <form method="post" action="{% url 'logout' %}" class="inline">
                             {% csrf_token %}
                             <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium transition-colors">
                                 Log out
                             </button>
                         </form>
                     {% else %}
-                        <a href="/accounts/login/" class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 font-medium transition-colors">Log in</a>
-                        <a href="/accounts/signup/" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-medium transition-colors">Sign up</a>
+                        <a href="{% url 'login' %}" class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 font-medium transition-colors">Log in</a>
+                        <a href="{% url 'signup' %}" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-medium transition-colors">Sign up</a>
                     {% endif %}
                 </div>
             </div>
