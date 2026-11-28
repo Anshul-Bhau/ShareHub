@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
+        <h1 class="text-2xl font-bold text-slate-900">{{ user.username }}</h1>
+        <p class="text-sm text-slate-500 mt-1">Community Reliability &amp; Contact Settings</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
+            <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-4">
+                <div class="text-2xl font-bold text-emerald-700">{{ profile.returned_on_time_count }}</div>
+                <div class="text-xs font-medium text-emerald-800 mt-0.5">Returned on time</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-4">
+                <div class="text-2xl font-bold text-slate-900">{{ profile.total_returned_count }}</div>
+                <div class="text-xs font-medium text-slate-600 mt-0.5">Total returns</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-4">
+                <div class="text-2xl font-bold text-slate-900">{{ owned_count }}</div>
+                <div class="text-xs font-medium text-slate-600 mt-0.5">Items shared</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
+        <h2 class="text-lg font-bold text-slate-900">Contact &amp; Neighbourhood</h2>
+        <p class="text-sm text-slate-500 mt-1">Your phone number is only shown to borrowers whose requests you approve.</p>
+
+        <form method="post" class="mt-5 space-y-4">
+            {% csrf_token %}
+            {% for field in form %}
+                <div>
+                    <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700 mb-1">
+                        {{ field.label }}
+                    </label>
+                    {{ field }}
+                    {% for error in field.errors %}
+                        <p class="text-xs text-rose-600 mt-1">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+            <button type="submit" class="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+                Save Profile
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}

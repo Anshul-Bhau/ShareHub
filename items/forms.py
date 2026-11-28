@@ -1,0 +1,106 @@
+from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
+from django.utils import timezone
+
+from .models import BorrowRequest, Item, Profile
+
+INPUT_CLASS = (
+    'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm '
+    'text-slate-900 placeholder-slate-400 focus:border-emerald-500 '
+    'focus:outline-none focus:ring-2 focus:ring-emerald-500/20'
+)
+
+
+def _apply_input_styles(form):
+    for field in form.fields.values():
+        existing = field.widget.attrs.get('class', '')
+        field.widget.attrs['class'] = f'{INPUT_CLASS} {existing}'.strip()
+
+
+class SignupForm(UserCreationForm):
+    email = forms.EmailField(required=False)
+    area = forms.CharField(
+        label='Neighbourhood / Area',
+        max_length=120,
+        required=True,
+        help_text='e.g. Block A, Green Park, Maple Street',
+    )
+    phone = forms.CharField(
+        label='Phone Number',
+        max_length=30,
+        required=True,
+        help_text='Shared only with borrowers whose request you approve.',
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ('username', 'email', 'area', 'phone')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+    def save(self, commit=True):
+        user = super().save(commit=commit)
+        if commit:
+            profile, _ = Profile.objects.get_or_create(user=user)
+            profile.area = self.cleaned_data['area'].strip()
+            profile.phone = self.cleaned_data['phone'].strip()
+            profile.save()
+        return user
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ('area', 'phone')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+
+class ItemForm(forms.ModelForm):
+    class Meta:
+        model = Item
+        fields = ('title', 'description', 'category', 'condition', 'area', 'photo')
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+
+class BorrowRequestForm(forms.ModelForm):
+    class Meta:
+        model = BorrowRequest
+        fields = ('requested_from', 'due_date', 'message')
+        widgets = {
+            'requested_from': forms.DateInput(attrs={'type': 'date'}),
+            'due_date': forms.DateInput(attrs={'type': 'date'}),
+            'message': forms.Textarea(
+                attrs={
+                    'rows': 3,
+                    'placeholder': 'Briefly share how you will use it and when you can pick it up.',
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get('requested_from')
+        due = cleaned_data.get('due_date')
+        today = timezone.localdate()
+
+        if start and start < today:
+            self.add_error('requested_from', 'Start date cannot be in the past.')
+        if start and due and due < start:
+            self.add_error('due_date', 'Return due date must be on or after the start date.')
+        return cleaned_data

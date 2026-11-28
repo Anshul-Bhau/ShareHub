@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}Edit {{ item.title }}{% else %}List an Item{% endif %} &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-8">
+    <h1 class="text-2xl font-bold text-slate-900">
+        {% if is_edit %}Edit Item{% else %}List an Item to Share{% endif %}
+    </h1>
+    <p class="text-sm text-slate-500 mt-1">
+        {% if is_edit %}Update details for your listing.{% else %}Share a tool, book, or piece of equipment with your neighbours.{% endif %}
+    </p>
+
+    <form method="post" enctype="multipart/form-data" class="mt-6 space-y-4">
+        {% csrf_token %}
+        {% for field in form %}
+            <div>
+                <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700 mb-1">
+                    {{ field.label }}
+                </label>
+                {{ field }}
+                {% if field.help_text %}
+                    <p class="text-xs text-slate-400 mt-1">{{ field.help_text }}</p>
+                {% endif %}
+                {% for error in field.errors %}
+                    <p class="text-xs text-rose-600 mt-1">{{ error }}</p>
+                {% endfor %}
+            </div>
+        {% endfor %}
+        <div class="flex items-center gap-3 pt-2">
+            <button type="submit" class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+                {% if is_edit %}Save Changes{% else %}Publish Listing{% endif %}
+            </button>
+            <a href="{% if is_edit %}{% url 'item_detail' item.pk %}{% else %}{% url 'item_list' %}{% endif %}" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}
