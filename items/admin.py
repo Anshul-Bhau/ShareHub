@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import BorrowRequest, Issue, Item, Profile
+from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
 
 
 @admin.register(Profile)
@@ -28,3 +28,16 @@ class IssueAdmin(admin.ModelAdmin):
     list_display = ('category', 'reporter', 'item', 'area', 'status', 'resolved_by', 'created_at')
     list_filter = ('status', 'category', 'area')
     search_fields = ('description', 'manager_note', 'reporter__username', 'item__title', 'area')
+
+
+@admin.register(ItemWanted)
+class ItemWantedAdmin(admin.ModelAdmin):
+    list_display = ('title', 'requester', 'category', 'area', 'needed_from', 'needed_until', 'status', 'created_at')
+    list_filter = ('status', 'category', 'area')
+    search_fields = ('title', 'description', 'requester__username', 'area')
+
+
+@admin.register(WantedOffer)
+class WantedOfferAdmin(admin.ModelAdmin):
+    list_display = ('wanted', 'offered_by', 'item', 'created_at')
+    search_fields = ('wanted__title', 'offered_by__username', 'message')

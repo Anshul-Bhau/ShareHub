@@ -210,3 +210,54 @@ class Issue(models.Model):
             elif hasattr(self.reporter, 'profile') and self.reporter.profile.area:
                 self.area = self.reporter.profile.area
         super().save(*args, **kwargs)
+
+
+class ItemWanted(models.Model):
+    """A community request board post where a member asks for an item they need."""
+
+    class Status(models.TextChoices):
+        OPEN = 'Open', 'Open'
+        FULFILLED = 'Fulfilled', 'Fulfilled'
+        CLOSED = 'Closed', 'Closed'
+
+    requester = models.ForeignKey(User, on_delete=models.CASCADE, related_name='wanted_posts')
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    category = models.CharField(
+        max_length=20, choices=Item.Category.choices, default=Item.Category.OTHER
+    )
+    area = models.CharField('Neighbourhood / Area', max_length=120)
+    needed_from = models.DateField()
+    needed_until = models.DateField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.title} ({self.requester.username} - {self.status})'
+
+
+class WantedOffer(models.Model):
+    """An offer from a neighbour on an ItemWanted post (one offer per user per post)."""
+
+    wanted = models.ForeignKey(ItemWanted, on_delete=models.CASCADE, related_name='offers')
+    offered_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='wanted_offers')
+    item = models.ForeignKey(
+        Item, on_delete=models.SET_NULL, null=True, blank=True, related_name='wanted_offers'
+    )
+    message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['wanted', 'offered_by'],
+                name='unique_offer_per_user_per_post',
+            )
+        ]
+
+    def __str__(self):
+        return f'Offer by {self.offered_by.username} on {self.wanted.title}'
