@@ -256,3 +256,105 @@ class SecurityAndValidationTests(TestCase):
         resp_403 = self.client.get(reverse('item_edit', args=[self.item.pk]))
         self.assertEqual(resp_403.status_code, 403)
         self.assertContains(resp_403, "You don't have permission to do that", status_code=403)
+
+
+class UsabilityTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='u_owner', password='password123')
+        self.borrower = User.objects.create_user(username='u_borrower', password='password123')
+
+    def test_my_items_and_delete_blocked_when_lent_out(self):
+        item = Item.objects.create(
+            owner=self.owner,
+            title='Hand Saw',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+            is_available=False,
+        )
+        today = timezone.localdate()
+        BorrowRequest.objects.create(
+            item=item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today,
+            due_date=today + timedelta(days=2),
+        )
+
+        # Non-owner cannot delete
+        self.client.login(username='u_borrower', password='password123')
+        self.assertEqual(self.client.post(reverse('item_delete', args=[item.pk])).status_code, 403)
+
+        # Owner sees item on My Items, cannot delete while lent out
+        self.client.login(username='u_owner', password='password123')
+        my_resp = self.client.get(reverse('my_items'))
+        self.assertContains(my_resp, 'Hand Saw')
+
+        del_blocked = self.client.post(reverse('item_delete', args=[item.pk]), follow=True)
+        self.assertContains(del_blocked, 'Cannot delete')
+        self.assertTrue(Item.objects.filter(pk=item.pk).exists())
+
+        # Once available, owner can delete
+        item.borrow_requests.update(status=BorrowRequest.Status.RETURNED, returned_at=today)
+        item.is_available = True
+        item.save()
+        del_ok = self.client.post(reverse('item_delete', args=[item.pk]), follow=True)
+        self.assertContains(del_ok, 'Deleted')
+        self.assertFalse(Item.objects.filter(pk=item.pk).exists())
+
+    def test_cancel_pending_request_borrower_only(self):
+        item = Item.objects.create(
+            owner=self.owner,
+            title='Glue Gun',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+        today = timezone.localdate()
+        req = BorrowRequest.objects.create(
+            item=item,
+            borrower=self.borrower,
+            requested_from=today + timedelta(days=1),
+            due_date=today + timedelta(days=2),
+        )
+
+        # Owner cannot cancel borrower's request
+        self.client.login(username='u_owner', password='password123')
+        self.assertEqual(self.client.post(reverse('request_cancel', args=[req.pk])).status_code, 403)
+
+        # Borrower can cancel pending request
+        self.client.login(username='u_borrower', password='password123')
+        resp = self.client.post(reverse('request_cancel', args=[req.pk]), follow=True)
+        self.assertContains(resp, 'Cancelled your request')
+        self.assertFalse(BorrowRequest.objects.filter(pk=req.pk).exists())
+
+    def test_booked_dates_and_pagination_newest_first(self):
+        today = timezone.localdate()
+        for i in range(14):
+            Item.objects.create(
+                owner=self.owner,
+                title=f'Item {i:02d}',
+                category=Item.Category.OTHER,
+                condition=Item.Condition.GOOD,
+                area='Block A',
+            )
+        newest = Item.objects.get(title='Item 13')
+        oldest = Item.objects.get(title='Item 00')
+        BorrowRequest.objects.create(
+            item=newest,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today + timedelta(days=1),
+            due_date=today + timedelta(days=3),
+        )
+
+        page1 = self.client.get(reverse('item_list'))
+        self.assertContains(page1, 'Item 13')
+        self.assertNotContains(page1, 'Item 00')
+        self.assertContains(page1, 'Page 1 of 2')
+
+        page2 = self.client.get(reverse('item_list'), {'page': 2})
+        self.assertContains(page2, 'Item 00')
+
+        detail = self.client.get(reverse('item_detail', args=[newest.pk]))
+        self.assertContains(detail, 'Booked dates')

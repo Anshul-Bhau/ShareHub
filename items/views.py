@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,13 +19,16 @@ def item_list(request):
     category = request.GET.get('category', '').strip()
     area = request.GET.get('area', '').strip()
 
-    items = Item.objects.select_related('owner', 'owner__profile')
+    items = Item.objects.select_related('owner', 'owner__profile').order_by('-created_at', '-id')
     if query:
         items = items.filter(Q(title__icontains=query) | Q(description__icontains=query))
     if category:
         items = items.filter(category=category)
     if area:
         items = items.filter(area__iexact=area)
+
+    paginator = Paginator(items, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
 
     areas = (
         Item.objects.exclude(area='')
@@ -37,7 +41,8 @@ def item_list(request):
         request,
         'items/item_list.html',
         {
-            'items': items,
+            'items': page_obj,
+            'page_obj': page_obj,
             'query': query,
             'selected_category': category,
             'selected_area': area,
@@ -102,6 +107,10 @@ def item_detail(request, pk):
     else:
         form = BorrowRequestForm()
 
+    booked_ranges = item.borrow_requests.filter(
+        status=BorrowRequest.Status.APPROVED,
+    ).order_by('requested_from')
+
     return render(
         request,
         'items/item_detail.html',
@@ -110,6 +119,7 @@ def item_detail(request, pk):
             'form': form,
             'approved_request': approved_request,
             'user_pending_request': user_pending_request,
+            'booked_ranges': booked_ranges,
         },
     )
 
@@ -151,6 +161,49 @@ def item_edit(request, pk):
         form = ItemForm(instance=item)
 
     return render(request, 'items/item_form.html', {'form': form, 'item': item, 'is_edit': True})
+
+
+@login_required
+def my_items(request):
+    """List items owned by the logged-in user."""
+    items = Item.objects.filter(owner=request.user).order_by('-created_at', '-id')
+    return render(request, 'items/my_items.html', {'items': items})
+
+
+@login_required
+@require_POST
+def item_delete(request, pk):
+    """Delete an item (owner only, blocked while lent out)."""
+    item = get_object_or_404(Item, pk=pk)
+    if item.owner != request.user:
+        raise PermissionDenied('Only the item owner can delete this listing.')
+
+    if not item.is_available or item.borrow_requests.filter(status=BorrowRequest.Status.APPROVED).exists():
+        messages.error(request, f'Cannot delete "{item.title}" while it is lent out.')
+        return redirect('my_items')
+
+    title = item.title
+    item.delete()
+    messages.success(request, f'Deleted "{title}".')
+    return redirect('my_items')
+
+
+@login_required
+@require_POST
+def request_cancel(request, pk):
+    """Cancel a pending borrow request (borrower only)."""
+    borrow_req = get_object_or_404(BorrowRequest.objects.select_related('item'), pk=pk)
+    if borrow_req.borrower != request.user:
+        raise PermissionDenied('Only the borrower can cancel this request.')
+
+    if borrow_req.status != BorrowRequest.Status.PENDING:
+        messages.error(request, 'Only pending requests can be cancelled.')
+    else:
+        item_title = borrow_req.item.title
+        borrow_req.delete()
+        messages.info(request, f'Cancelled your request for "{item_title}".')
+
+    return redirect('/dashboard/?tab=outgoing')
 
 
 @login_required
