@@ -1,3 +1,4 @@
+from datetime import timedelta
 from functools import wraps
 
 from django.contrib import messages
@@ -18,11 +19,12 @@ from .forms import (
     IssueForm,
     ItemForm,
     ItemWantedForm,
+    LoanExtensionForm,
     ProfileForm,
     SignupForm,
     WantedOfferForm,
 )
-from .models import BorrowRequest, Issue, Item, ItemWanted, WantedOffer
+from .models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, WantedOffer
 from .notifications import (
     notify_issue_resolved,
     notify_new_request,
@@ -263,6 +265,82 @@ def request_cancel(request, pk):
 
 
 @login_required
+@require_POST
+def request_extension(request, pk):
+    """Allow the borrower of an Approved request to ask for a due_date extension."""
+    borrow_req = get_object_or_404(
+        BorrowRequest.objects.select_related('item', 'item__owner', 'borrower'),
+        pk=pk,
+    )
+    if borrow_req.borrower != request.user:
+        raise PermissionDenied('Only the borrower can request an extension.')
+
+    if borrow_req.status != BorrowRequest.Status.APPROVED:
+        messages.error(request, 'Extensions can only be requested for approved loans.')
+        return redirect('/dashboard/?tab=outgoing')
+
+    if borrow_req.extensions.filter(status=LoanExtension.Status.PENDING).exists():
+        messages.warning(request, 'There is already a pending extension for this request.')
+        return redirect('/dashboard/?tab=outgoing')
+
+    form = LoanExtensionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Please provide a valid extension due date.')
+        return redirect('/dashboard/?tab=outgoing')
+
+    new_due = form.cleaned_data['requested_due_date']
+    today = timezone.localdate()
+
+    if new_due <= borrow_req.due_date:
+        messages.error(request, 'Requested due date must be after the current due date.')
+        return redirect('/dashboard/?tab=outgoing')
+    if new_due < today:
+        messages.error(request, 'Requested due date cannot be in the past.')
+        return redirect('/dashboard/?tab=outgoing')
+    if new_due > borrow_req.due_date + timedelta(days=14):
+        messages.error(request, 'Extensions can be at most 14 days beyond the current due date.')
+        return redirect('/dashboard/?tab=outgoing')
+
+    overlap_start = borrow_req.due_date + timedelta(days=1)
+    if borrow_req.item.has_overlapping_approved_request(
+        overlap_start, new_due, exclude_pk=borrow_req.pk
+    ):
+        messages.error(
+            request,
+            "This item is booked right after your current due date, so it can't be extended.",
+        )
+        return redirect('/dashboard/?tab=outgoing')
+
+    ext = form.save(commit=False)
+    ext.borrow_request = borrow_req
+    ext.save()
+    messages.success(request, f'Extension requested until {new_due.strftime("%b %d, %Y")}.')
+    return redirect('/dashboard/?tab=outgoing')
+
+
+@login_required
+@require_POST
+def cancel_extension(request, pk):
+    """Allow the borrower to cancel their own Pending extension."""
+    ext = get_object_or_404(
+        LoanExtension.objects.select_related('borrow_request', 'borrow_request__borrower'),
+        pk=pk,
+    )
+    if ext.borrow_request.borrower != request.user:
+        raise PermissionDenied('Only the borrower can cancel this extension.')
+
+    if ext.status != LoanExtension.Status.PENDING:
+        messages.error(request, 'Only pending extensions can be cancelled.')
+    else:
+        ext.status = LoanExtension.Status.CANCELLED
+        ext.decided_at = timezone.now()
+        ext.save()
+        messages.info(request, 'Extension request cancelled.')
+
+    return redirect('/dashboard/?tab=outgoing')
+
+
+@login_required
 def dashboard(request):
     """Two-tab dashboard: incoming requests for my items, and my outgoing borrow requests."""
     active_tab = request.GET.get('tab', 'incoming')
@@ -272,10 +350,12 @@ def dashboard(request):
     incoming_requests = (
         BorrowRequest.objects.filter(item__owner=request.user)
         .select_related('item', 'borrower', 'borrower__profile')
+        .prefetch_related('extensions')
     )
     outgoing_requests = (
         BorrowRequest.objects.filter(borrower=request.user)
         .select_related('item', 'item__owner', 'item__owner__profile')
+        .prefetch_related('extensions')
     )
 
     overdue_incoming_count = sum(1 for r in incoming_requests if r.is_overdue)

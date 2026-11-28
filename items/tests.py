@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
+from .models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, Profile, WantedOffer
 
 
 class ShareHubFlowTests(TestCase):
@@ -863,3 +863,111 @@ class TrustEnforcementTests(TestCase):
         )
         self.assertContains(ok_resp, 'Borrow request sent')
         self.assertEqual(BorrowRequest.objects.filter(item=self.reliable_item, borrower=self.reliable_user).count(), 1)
+
+
+class LoanExtensionBorrowerTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='le_owner', password='password123')
+        self.borrower = User.objects.create_user(username='le_borrower', password='password123')
+        self.other = User.objects.create_user(username='le_other', password='password123')
+        self.item = Item.objects.create(
+            owner=self.owner,
+            title='Tile Cutter',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+            is_available=False,
+        )
+        today = timezone.localdate()
+        self.approved_req = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today,
+            due_date=today + timedelta(days=3),
+        )
+
+    def test_only_borrower_can_request_and_only_on_approved(self):
+        url = reverse('request_extension', args=[self.approved_req.pk])
+        new_due = (self.approved_req.due_date + timedelta(days=3)).isoformat()
+
+        # Non-borrower (owner or other) -> 403
+        self.client.login(username='le_owner', password='password123')
+        self.assertEqual(self.client.post(url, {'requested_due_date': new_due}).status_code, 403)
+
+        # Pending request cannot be extended
+        pending_req = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.other,
+            status=BorrowRequest.Status.PENDING,
+            requested_from=self.approved_req.due_date + timedelta(days=10),
+            due_date=self.approved_req.due_date + timedelta(days=12),
+        )
+        self.client.login(username='le_other', password='password123')
+        resp = self.client.post(
+            reverse('request_extension', args=[pending_req.pk]),
+            {'requested_due_date': (pending_req.due_date + timedelta(days=2)).isoformat()},
+            follow=True,
+        )
+        self.assertContains(resp, 'only be requested for approved loans')
+        self.assertEqual(pending_req.extensions.count(), 0)
+
+    def test_extension_validation_and_cancel(self):
+        url = reverse('request_extension', args=[self.approved_req.pk])
+        self.client.login(username='le_borrower', password='password123')
+
+        # Not after current due_date
+        r1 = self.client.post(
+            url, {'requested_due_date': self.approved_req.due_date.isoformat()}, follow=True
+        )
+        self.assertContains(r1, 'must be after the current due date')
+
+        # More than 14 days beyond current due_date
+        r2 = self.client.post(
+            url,
+            {'requested_due_date': (self.approved_req.due_date + timedelta(days=15)).isoformat()},
+            follow=True,
+        )
+        self.assertContains(r2, 'at most 14 days')
+
+        # Overlapping another approved booking
+        BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.other,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=self.approved_req.due_date + timedelta(days=2),
+            due_date=self.approved_req.due_date + timedelta(days=5),
+        )
+        r_overlap = self.client.post(
+            url,
+            {'requested_due_date': (self.approved_req.due_date + timedelta(days=3)).isoformat()},
+            follow=True,
+        )
+        self.assertContains(r_overlap, "booked right after your current due date")
+
+        # Valid extension (1 day before the next booking)
+        r_ok = self.client.post(
+            url,
+            {
+                'requested_due_date': (self.approved_req.due_date + timedelta(days=1)).isoformat(),
+                'reason': 'Finishing tile work',
+            },
+            follow=True,
+        )
+        self.assertContains(r_ok, 'Extension requested')
+        self.assertEqual(self.approved_req.extensions.filter(status=LoanExtension.Status.PENDING).count(), 1)
+
+        # Second pending extension blocked
+        r_dup = self.client.post(
+            url,
+            {'requested_due_date': (self.approved_req.due_date + timedelta(days=1)).isoformat()},
+            follow=True,
+        )
+        self.assertContains(r_dup, 'already a pending extension')
+
+        # Cancel pending extension
+        ext = self.approved_req.extensions.first()
+        r_cancel = self.client.post(reverse('cancel_extension', args=[ext.pk]), follow=True)
+        self.assertContains(r_cancel, 'Extension request cancelled')
+        ext.refresh_from_db()
+        self.assertEqual(ext.status, LoanExtension.Status.CANCELLED)

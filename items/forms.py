@@ -3,7 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
+from .models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, Profile, WantedOffer
 
 INPUT_CLASS = (
     'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm '
@@ -205,3 +205,17 @@ class WantedOfferForm(forms.ModelForm):
         if not item and not message:
             raise forms.ValidationError('Please select one of your items or write a message.')
         return cleaned_data
+
+
+class LoanExtensionForm(forms.ModelForm):
+    class Meta:
+        model = LoanExtension
+        fields = ('requested_due_date', 'reason')
+        widgets = {
+            'requested_due_date': forms.DateInput(attrs={'type': 'date'}),
+            'reason': forms.TextInput(attrs={'placeholder': 'Optional reason for extension'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)

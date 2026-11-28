@@ -200,6 +200,10 @@ class BorrowRequest(models.Model):
             and self.returned_at <= self.due_date
         )
 
+    @property
+    def pending_extension(self):
+        return self.extensions.filter(status=LoanExtension.Status.PENDING).first()
+
 
 class Issue(models.Model):
     """An issue reported by a member for a Community Manager to review."""
