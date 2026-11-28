@@ -1012,6 +1012,9 @@ class LoanExtensionOwnerTests(TestCase):
             self.client.login(username='leo_other', password='password123')
             self.assertEqual(self.client.post(url).status_code, 403)
 
+    @override_settings(
+        MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}}
+    )
     def test_approve_updates_due_date_overdue_and_idempotent_second_approve(self):
         self.assertTrue(self.req.is_overdue)
 
@@ -1028,8 +1031,10 @@ class LoanExtensionOwnerTests(TestCase):
         self.assertFalse(self.req.is_overdue)
         self.assertEqual(self.ext.status, LoanExtension.Status.APPROVED)
         self.assertIsNotNone(self.ext.decided_at)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Extension approved', mail.outbox[0].subject)
 
-        # Second approve changes nothing
+        # Second approve changes nothing and sends no extra email
         old_decided = self.ext.decided_at
         resp2 = self.client.post(
             reverse('extension_action', args=[self.ext.pk, 'approve']),
@@ -1038,6 +1043,7 @@ class LoanExtensionOwnerTests(TestCase):
         self.assertContains(resp2, 'already been processed')
         self.ext.refresh_from_db()
         self.assertEqual(self.ext.decided_at, old_decided)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_returning_request_cancels_pending_extension_and_extended_return_counts_on_time(self):
         # Approve first, then return on today (which is <= extended due_date)

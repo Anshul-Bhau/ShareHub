@@ -26,6 +26,9 @@ from .forms import (
 )
 from .models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, WantedOffer
 from .notifications import (
+    notify_extension_approved,
+    notify_extension_declined,
+    notify_extension_requested,
     notify_issue_resolved,
     notify_new_request,
     notify_request_approved,
@@ -314,6 +317,7 @@ def request_extension(request, pk):
     ext = form.save(commit=False)
     ext.borrow_request = borrow_req
     ext.save()
+    notify_extension_requested(ext)
     messages.success(request, f'Extension requested until {new_due.strftime("%b %d, %Y")}.')
     return redirect('/dashboard/?tab=outgoing')
 
@@ -370,6 +374,7 @@ def extension_action(request, pk, action):
                 ext.status = LoanExtension.Status.DECLINED
                 ext.decided_at = timezone.now()
                 ext.save()
+                notify_extension_declined(ext)
                 messages.info(request, 'Extension request declined.')
                 return redirect('dashboard')
 
@@ -384,11 +389,13 @@ def extension_action(request, pk, action):
                 messages.error(request, 'Cannot approve: the item is booked on those dates.')
                 return redirect('dashboard')
 
+            old_due_date = borrow_req.due_date
             borrow_req.due_date = ext.requested_due_date
             borrow_req.save()
             ext.status = LoanExtension.Status.APPROVED
             ext.decided_at = timezone.now()
             ext.save()
+            notify_extension_approved(ext, old_due_date)
             messages.success(
                 request,
                 f'Extension approved! New due date is {borrow_req.due_date.strftime("%b %d, %Y")}.',

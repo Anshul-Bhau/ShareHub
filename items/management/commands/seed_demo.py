@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from items.models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
+from items.models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, Profile, WantedOffer
 
 
 DEMO_USERS = [
@@ -94,7 +94,7 @@ class Command(BaseCommand):
 
         # Sample overdue approved request (shows Overdue flag and Lent out badge)
         overdue_item = items_by_title['Bicycle Floor Pump']
-        BorrowRequest.objects.get_or_create(
+        overdue_req, _ = BorrowRequest.objects.get_or_create(
             item=overdue_item,
             borrower=users['maya'],
             requested_from=today - timedelta(days=5),
@@ -106,6 +106,40 @@ class Command(BaseCommand):
         )
         overdue_item.is_available = False
         overdue_item.save()
+
+        # Declined extension on the overdue loan
+        LoanExtension.objects.get_or_create(
+            borrow_request=overdue_req,
+            requested_due_date=today + timedelta(days=2),
+            defaults={
+                'reason': 'Could I keep it a couple more days?',
+                'status': LoanExtension.Status.DECLINED,
+                'decided_at': timezone.now(),
+            },
+        )
+
+        # Approved loan with a Pending extension
+        solder_item = items_by_title['Soldering Iron Kit']
+        solder_req, _ = BorrowRequest.objects.get_or_create(
+            item=solder_item,
+            borrower=users['ananya'],
+            requested_from=today - timedelta(days=2),
+            due_date=today + timedelta(days=2),
+            defaults={
+                'status': BorrowRequest.Status.APPROVED,
+                'message': 'Fixing a lamp switch.',
+            },
+        )
+        solder_item.is_available = False
+        solder_item.save()
+        LoanExtension.objects.get_or_create(
+            borrow_request=solder_req,
+            requested_due_date=today + timedelta(days=5),
+            defaults={
+                'reason': 'Waiting on a replacement resistor.',
+                'status': LoanExtension.Status.PENDING,
+            },
+        )
 
         # Sample pending request
         BorrowRequest.objects.get_or_create(

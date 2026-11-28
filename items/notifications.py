@@ -113,3 +113,57 @@ def notify_wanted_offer(offer):
         recipient_list=[_recipient_email(requester)],
         fail_silently=True,
     )
+
+
+def notify_extension_requested(ext):
+    req = ext.borrow_request
+    owner = req.item.owner
+    send_mail(
+        subject=f'[ShareHub] Extension requested for {req.item.title}',
+        message=(
+            f'Hi {owner.username},\n\n'
+            f'{req.borrower.username} requested an extension for "{req.item.title}".\n'
+            f'Current due date: {req.due_date}\n'
+            f'Requested new due date: {ext.requested_due_date}\n'
+            f'Reason: {ext.reason or "(none)"}\n'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[_recipient_email(owner)],
+        fail_silently=True,
+    )
+
+
+def notify_extension_approved(ext, old_due_date):
+    req = ext.borrow_request
+    borrower = req.borrower
+    send_mail(
+        subject=f'[ShareHub] Extension approved for {req.item.title}',
+        message=(
+            f'Hi {borrower.username},\n\n'
+            f'{req.item.owner.username} approved your extension for "{req.item.title}".\n'
+            f'Previous due date: {old_due_date}\n'
+            f'New due date: {ext.requested_due_date}\n'
+            f'Reason: {ext.reason or "(none)"}\n'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[_recipient_email(borrower)],
+        fail_silently=True,
+    )
+
+
+def notify_extension_declined(ext):
+    req = ext.borrow_request
+    borrower = req.borrower
+    send_mail(
+        subject=f'[ShareHub] Extension declined for {req.item.title}',
+        message=(
+            f'Hi {borrower.username},\n\n'
+            f'{req.item.owner.username} declined your extension request for "{req.item.title}".\n'
+            f'Current due date: {req.due_date}\n'
+            f'Requested new due date: {ext.requested_due_date}\n'
+            f'Reason: {ext.reason or "(none)"}\n'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[_recipient_email(borrower)],
+        fail_silently=True,
+    )

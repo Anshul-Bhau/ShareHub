@@ -13,6 +13,7 @@ Reliable neighbourhood lending built with **Django + SQLite + Django Templates +
 - **Console Email Notifications**: Sends emails via Django's console mailer on new request, approved, declined, returned, overdue reminders (`python manage.py send_overdue_reminders`), issue resolution, and Request Board offers.
 - **Request Board**: Members can post items they need (`/board/`, `/board/new/`) with date validation, filter by category/area, and receive offers (linking to an offered item or message-only) with requester-only Fulfill/Close actions.
 - **Borrower Trust Score Badge**: Computed trust levels (`New`, `Reliable`, `Trusted`) shown across profiles, dashboards, item pages, and navbar; owners can set a minimum trust level (`Anyone`, `Reliable`, `Trusted`) per item.
+- **Loan Extension Requests**: Borrowers on approved loans can request up to +14 days (with overlap checking and cancel support), and owners can approve or decline from the dashboard with automatic due-date, overdue, and email updates.
 
 ## Quick Start
 
@@ -55,3 +56,4 @@ python manage.py send_overdue_reminders
 5. **Community Manager & Issue Resolution (Bonus)**: Report an issue on an item as `rohan`, then log in as `manager1` (`sharehub123`) and open **Manager** (`/manager/`) to view Block A stats, overdue colony loans, and resolve an issue with a manager note (visible on the reporter's **My Reports** page).
 6. **Request Board**: Open **Request Board** (`/board/`), view `maya`'s open post with `ananya`'s offer, or post a new request as `rohan`.
 7. **Borrower Trust Score Badge**: Try requesting `Projector (1080p Mini)` (`Reliable+ only`) as `maya` (`New`, blocked) vs. `rohan` (`Reliable`, allowed), and view `ananya`'s `Trusted` badge.
+8. **Loan Extension Requests**: Log in as `rohan` (`sharehub123`), open **Dashboard -> Requests for my items**, and approve `ananya`'s pending extension on `Soldering Iron Kit` (updating `due_date` and sending a console email).
