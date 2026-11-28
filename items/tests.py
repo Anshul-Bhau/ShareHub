@@ -715,3 +715,66 @@ class RequestBoardTests(TestCase):
         self.assertContains(fulfill_resp, 'Fulfilled')
         post.refresh_from_db()
         self.assertEqual(post.status, ItemWanted.Status.FULFILLED)
+
+
+class TrustLevelTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='tl_owner', password='password123')
+        self.borrower = User.objects.create_user(username='tl_borrower', password='password123')
+        self.item = Item.objects.create(
+            owner=self.owner,
+            title='Cordless Sander',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+
+    def _add_return(self, on_time=True, rating=None):
+        today = timezone.localdate()
+        due = today - timedelta(days=2)
+        returned = due if on_time else today - timedelta(days=1)
+        BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.RETURNED,
+            requested_from=today - timedelta(days=5),
+            due_date=due,
+            returned_at=returned,
+            borrower_rating=rating,
+        )
+
+    def test_new_user_starts_at_new(self):
+        self.assertEqual(self.borrower.profile.trust_level, 'New')
+        self.assertEqual(self.borrower.profile.trust_rank, 0)
+
+    def test_two_on_time_returns_gives_reliable(self):
+        self._add_return(on_time=True)
+        self._add_return(on_time=True)
+        self.assertEqual(self.borrower.profile.trust_level, 'Reliable')
+        self.assertEqual(self.borrower.profile.trust_rank, 1)
+
+    def test_five_on_time_returns_with_good_rating_gives_trusted(self):
+        for _ in range(5):
+            self._add_return(on_time=True, rating=5)
+        self.assertEqual(self.borrower.profile.trust_level, 'Trusted')
+        self.assertEqual(self.borrower.profile.trust_rank, 2)
+
+    def test_overdue_loan_blocks_trusted(self):
+        for _ in range(5):
+            self._add_return(on_time=True, rating=5)
+        today = timezone.localdate()
+        BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today - timedelta(days=4),
+            due_date=today - timedelta(days=1),
+        )
+        self.assertEqual(self.borrower.profile.trust_level, 'Reliable')
+        self.assertEqual(self.borrower.profile.trust_rank, 1)
+
+    def test_late_returns_keep_user_at_new(self):
+        self._add_return(on_time=False)
+        self._add_return(on_time=False)
+        self.assertEqual(self.borrower.profile.trust_level, 'New')
+        self.assertEqual(self.borrower.profile.trust_rank, 0)

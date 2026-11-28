@@ -1,0 +1,18 @@
+{% with level=profile.trust_level %}
+    {% if level == 'Trusted' %}
+        <span title="Trusted: 5+ returns, 90%+ on time, 4.0+ rating (if rated), and no overdue loans"
+              class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+            Trusted
+        </span>
+    {% elif level == 'Reliable' %}
+        <span title="Reliable: 2+ returns, 75%+ on time, and 3.0+ rating (if rated)"
+              class="inline-flex items-center rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-semibold text-blue-700">
+            Reliable
+        </span>
+    {% else %}
+        <span title="New: fewer than 2 qualifying on-time returns"
+              class="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
+            New
+        </span>
+    {% endif %}
+{% endwith %}

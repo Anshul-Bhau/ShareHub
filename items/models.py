@@ -52,6 +52,36 @@ class Profile(models.Model):
     def rating_count(self):
         return self.user.borrow_requests.filter(borrower_rating__isnull=False).count()
 
+    @property
+    def trust_level(self):
+        completed = self.total_returned_count
+        if completed < 2:
+            return 'New'
+
+        on_time_rate = self.returned_on_time_count / completed
+        avg = self.average_rating
+        has_overdue = self.user.borrow_requests.filter(
+            status=BorrowRequest.Status.APPROVED,
+            due_date__lt=timezone.localdate(),
+        ).exists()
+
+        if (
+            completed >= 5
+            and on_time_rate >= 0.9
+            and (avg is None or avg >= 4.0)
+            and not has_overdue
+        ):
+            return 'Trusted'
+
+        if completed >= 2 and on_time_rate >= 0.75 and (avg is None or avg >= 3.0):
+            return 'Reliable'
+
+        return 'New'
+
+    @property
+    def trust_rank(self):
+        return {'New': 0, 'Reliable': 1, 'Trusted': 2}[self.trust_level]
+
 
 @receiver(post_save, sender=User)
 def create_or_update_user_profile(sender, instance, created, **kwargs):
