@@ -1,7 +1,9 @@
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models import F
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.utils import timezone
 
 
 class Profile(models.Model):
@@ -14,6 +16,20 @@ class Profile(models.Model):
     def __str__(self):
         return f'{self.user.username} ({self.area or "No area"})'
 
+    @property
+    def returned_on_time_count(self):
+        return self.user.borrow_requests.filter(
+            status=BorrowRequest.Status.RETURNED,
+            returned_at__isnull=False,
+            returned_at__lte=F('due_date'),
+        ).count()
+
+    @property
+    def total_returned_count(self):
+        return self.user.borrow_requests.filter(
+            status=BorrowRequest.Status.RETURNED,
+        ).count()
+
 
 @receiver(post_save, sender=User)
 def create_or_update_user_profile(sender, instance, created, **kwargs):
@@ -21,3 +37,86 @@ def create_or_update_user_profile(sender, instance, created, **kwargs):
         Profile.objects.create(user=instance)
     elif hasattr(instance, 'profile'):
         instance.profile.save()
+
+
+class Item(models.Model):
+    """An item listed by a community member for borrowing."""
+
+    class Category(models.TextChoices):
+        BOOK = 'Book', 'Book'
+        TOOL = 'Tool', 'Tool'
+        EQUIPMENT = 'Equipment', 'Equipment'
+        OTHER = 'Other', 'Other'
+
+    class Condition(models.TextChoices):
+        LIKE_NEW = 'Like New', 'Like New'
+        GOOD = 'Good', 'Good'
+        FAIR = 'Fair', 'Fair'
+        WORN = 'Worn', 'Worn'
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='owned_items')
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    category = models.CharField(max_length=20, choices=Category.choices, default=Category.OTHER)
+    condition = models.CharField(max_length=20, choices=Condition.choices, default=Condition.GOOD)
+    photo = models.ImageField(upload_to='items/', blank=True, null=True)
+    area = models.CharField('Neighbourhood / Area', max_length=120)
+    is_available = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.title} ({self.owner.username})'
+
+    def has_overlapping_approved_request(self, start_date, end_date, exclude_pk=None):
+        """Return True if an approved request overlaps [start_date, end_date]."""
+        qs = self.borrow_requests.filter(
+            status=BorrowRequest.Status.APPROVED,
+            requested_from__lte=end_date,
+            due_date__gte=start_date,
+        )
+        if exclude_pk is not None:
+            qs = qs.exclude(pk=exclude_pk)
+        return qs.exists()
+
+
+class BorrowRequest(models.Model):
+    """A request from a borrower to borrow an owner's item for a date range."""
+
+    class Status(models.TextChoices):
+        PENDING = 'Pending', 'Pending'
+        APPROVED = 'Approved', 'Approved'
+        DECLINED = 'Declined', 'Declined'
+        RETURNED = 'Returned', 'Returned'
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name='borrow_requests')
+    borrower = models.ForeignKey(User, on_delete=models.CASCADE, related_name='borrow_requests')
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    requested_from = models.DateField()
+    due_date = models.DateField()
+    message = models.TextField(blank=True)
+    returned_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.item.title} -> {self.borrower.username} ({self.status})'
+
+    @property
+    def is_overdue(self):
+        return (
+            self.status == self.Status.APPROVED
+            and self.due_date < timezone.localdate()
+        )
+
+    @property
+    def returned_on_time(self):
+        return (
+            self.status == self.Status.RETURNED
+            and self.returned_at is not None
+            and self.returned_at <= self.due_date
+        )
