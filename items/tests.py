@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import BorrowRequest, Item
+from .models import BorrowRequest, Issue, Item, Profile
 
 
 class ShareHubFlowTests(TestCase):
@@ -483,3 +483,119 @@ class LandingPageTests(TestCase):
         self.assertContains(resp, 'Items shared')
         self.assertContains(resp, 'Community members')
         self.assertContains(resp, 'Successful returns')
+
+
+class CommunityManagerTests(TestCase):
+    def setUp(self):
+        self.member = User.objects.create_user(
+            username='cm_member', email='member@example.com', password='password123'
+        )
+        self.member.profile.area = 'Block A'
+        self.member.profile.save()
+
+        self.manager_a = User.objects.create_user(
+            username='cm_manager_a', email='mgr_a@example.com', password='password123'
+        )
+        self.manager_a.profile.role = Profile.Role.MANAGER
+        self.manager_a.profile.managed_area = 'Block A'
+        self.manager_a.profile.save()
+
+        self.item_a = Item.objects.create(
+            owner=self.member,
+            title='Hammer Drill',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+        self.item_b = Item.objects.create(
+            owner=self.member,
+            title='Lawn Mower',
+            category=Item.Category.EQUIPMENT,
+            condition=Item.Condition.GOOD,
+            area='Block B',
+        )
+
+    def test_member_cannot_access_manager_dashboard(self):
+        self.client.login(username='cm_member', password='password123')
+        resp = self.client.get(reverse('manager_dashboard'))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_report_creation_sets_area_from_item_automatically(self):
+        self.client.login(username='cm_member', password='password123')
+        resp = self.client.post(
+            reverse('report_issue'),
+            {
+                'item_id': self.item_b.pk,
+                'category': Issue.Category.DAMAGED_ITEM,
+                'description': 'Handle is loose.',
+            },
+            follow=True,
+        )
+        self.assertContains(resp, 'Handle is loose.')
+        issue = Issue.objects.get(description='Handle is loose.')
+        self.assertEqual(issue.area, 'Block B')
+
+    def test_manager_cannot_see_or_change_other_area_issues(self):
+        issue_a = Issue.objects.create(
+            reporter=self.member,
+            item=self.item_a,
+            category=Issue.Category.SAFETY,
+            description='Issue in Block A',
+        )
+        issue_b = Issue.objects.create(
+            reporter=self.member,
+            item=self.item_b,
+            category=Issue.Category.DISPUTE,
+            description='Issue in Block B',
+        )
+
+        self.client.login(username='cm_manager_a', password='password123')
+        dash = self.client.get(reverse('manager_dashboard'))
+        self.assertContains(dash, 'Issue in Block A')
+        self.assertNotContains(dash, 'Issue in Block B')
+
+        self.assertEqual(
+            self.client.get(reverse('manager_issue_detail', args=[issue_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('manager_issue_update', args=[issue_b.pk]),
+                {'status': Issue.Status.RESOLVED, 'manager_note': 'Unauthorized'},
+            ).status_code,
+            403,
+        )
+        issue_b.refresh_from_db()
+        self.assertEqual(issue_b.status, Issue.Status.OPEN)
+        self.assertEqual(
+            self.client.get(reverse('manager_issue_detail', args=[issue_a.pk])).status_code,
+            200,
+        )
+
+    @override_settings(
+        MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}}
+    )
+    def test_resolving_issue_sets_resolved_by_timestamp_and_notifies(self):
+        issue = Issue.objects.create(
+            reporter=self.member,
+            item=self.item_a,
+            category=Issue.Category.NOT_RETURNED,
+            description='Item not returned yet.',
+        )
+
+        self.client.login(username='cm_manager_a', password='password123')
+        resp = self.client.post(
+            reverse('manager_issue_update', args=[issue.pk]),
+            {
+                'status': Issue.Status.RESOLVED,
+                'manager_note': 'Contacted borrower and confirmed return.',
+            },
+            follow=True,
+        )
+        self.assertContains(resp, 'Resolved')
+        issue.refresh_from_db()
+        self.assertEqual(issue.status, Issue.Status.RESOLVED)
+        self.assertEqual(issue.resolved_by, self.manager_a)
+        self.assertIsNotNone(issue.resolved_at)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Issue resolved', mail.outbox[0].subject)

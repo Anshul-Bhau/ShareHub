@@ -31,9 +31,10 @@ Open `http://127.0.0.1:8000/` in your browser.
 
 ### Demo Accounts
 All demo accounts use password `sharehub123`:
-- `ananya` (Block A)
-- `rohan` (Block B)
-- `maya` (Green Park)
+- `ananya` (Block A — member)
+- `rohan` (Block B — member)
+- `maya` (Green Park — member)
+- `manager1` (Block A — Community Manager)
 
 ### Useful Commands
 ```powershell
@@ -49,3 +50,4 @@ python manage.py send_overdue_reminders
 2. **Booked Dates & Borrow Request (0:25–0:55)**: Log in as `rohan` (`sharehub123`), open `Aluminum Step Ladder (6 ft)`, note that the owner's phone is hidden and booked dates are shown, and submit a borrow request.
 3. **Approve, Overdue Badge & Contact Reveal (0:55–1:30)**: Log in as `ananya` (`sharehub123`), open **Dashboard -> Requests for my items**, show `rohan`'s reliability count and the **Overdue (X days)** badge on the seeded overdue item, then click **Approve** on `rohan`'s request (check the server console for the email notification).
 4. **Return & Rate Borrower (1:30–2:00)**: Switch to `rohan` to show the revealed owner phone number, then as `ananya` click **Mark Returned** and submit a **5 ★** rating. Show `rohan`'s updated profile with **Returned on time** and **Average rating**.
+5. **Community Manager & Issue Resolution (Bonus)**: Report an issue on an item as `rohan`, then log in as `manager1` (`sharehub123`) and open **Manager** (`/manager/`) to view Block A stats, overdue colony loans, and resolve an issue with a manager note (visible on the reporter's **My Reports** page).

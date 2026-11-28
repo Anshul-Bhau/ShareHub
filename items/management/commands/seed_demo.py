@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from items.models import BorrowRequest, Item
+from items.models import BorrowRequest, Issue, Item, Profile
 
 
 DEMO_USERS = [
@@ -119,8 +119,64 @@ class Command(BaseCommand):
             },
         )
 
+        # Community Manager user for Block A
+        manager, created = User.objects.get_or_create(
+            username='manager1',
+            defaults={'email': 'manager1@example.com'},
+        )
+        if created:
+            manager.set_password('sharehub123')
+            manager.save()
+        manager.profile.area = 'Block A'
+        manager.profile.phone = '+91 98765 44444'
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.managed_area = 'Block A'
+        manager.profile.save()
+
+        # 4 sample issues in different statuses
+        Issue.objects.get_or_create(
+            reporter=users['rohan'],
+            item=items_by_title['Cordless Power Drill'],
+            category=Issue.Category.DAMAGED_ITEM,
+            defaults={
+                'description': 'Drill bit case latch is cracked.',
+                'status': Issue.Status.OPEN,
+            },
+        )
+        Issue.objects.get_or_create(
+            reporter=users['maya'],
+            item=items_by_title['Aluminum Step Ladder (6 ft)'],
+            category=Issue.Category.SAFETY,
+            defaults={
+                'description': 'One rubber foot pad is loose and needs checking.',
+                'status': Issue.Status.IN_PROGRESS,
+                'manager_note': 'Checking with Ananya to replace the rubber foot.',
+            },
+        )
+        Issue.objects.get_or_create(
+            reporter=users['rohan'],
+            item=items_by_title['Designing Data-Intensive Applications'],
+            category=Issue.Category.DISPUTE,
+            defaults={
+                'description': 'Clarified pickup timing with owner.',
+                'status': Issue.Status.RESOLVED,
+                'manager_note': 'Confirmed pickup window with both neighbours.',
+                'resolved_by': manager,
+                'resolved_at': timezone.now(),
+            },
+        )
+        Issue.objects.get_or_create(
+            reporter=users['ananya'],
+            item=items_by_title['Camping Tent (2-Person)'],
+            category=Issue.Category.OTHER,
+            defaults={
+                'description': 'Missing one tent stake after last trip.',
+                'status': Issue.Status.OPEN,
+            },
+        )
+
         self.stdout.write(
             self.style.SUCCESS(
-                'Seeded 3 demo users (password: sharehub123), 12 items, and sample borrow requests.'
+                'Seeded 3 demo users, manager1 (Block A, password: sharehub123), 12 items, sample requests, and 4 issues.'
             )
         )
