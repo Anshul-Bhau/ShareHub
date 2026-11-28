@@ -112,6 +112,9 @@
                                     </form>
                                 {% endif %}
                             {% endif %}
+                            <a href="{% url 'report_issue' %}?item={{ req.item.pk }}&request={{ req.pk }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-700 hover:border-rose-200 transition-colors">
+                                Report issue
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -166,6 +169,9 @@
                                 </button>
                             </form>
                         {% endif %}
+                        <a href="{% url 'report_issue' %}?item={{ req.item.pk }}&request={{ req.pk }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-700 hover:border-rose-200 transition-colors shrink-0">
+                            Report issue
+                        </a>
                     </div>
                 </div>
             {% endfor %}

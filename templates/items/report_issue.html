@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Report an Issue &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-8">
+    <h1 class="text-2xl font-bold text-slate-900">Report an Issue</h1>
+    <p class="text-sm text-slate-500 mt-1">
+        Your Community Manager will review this and follow up.
+    </p>
+
+    {% if item %}
+        <div class="mt-4 rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-700">
+            <p><strong>Item:</strong> {{ item.title }} ({{ item.area }})</p>
+            {% if borrow_req %}
+                <p class="mt-0.5"><strong>Borrow Request:</strong> {{ borrow_req.requested_from|date:"M j, Y" }} &ndash; {{ borrow_req.due_date|date:"M j, Y" }} ({{ borrow_req.status }})</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <form method="post" class="mt-6 space-y-4">
+        {% csrf_token %}
+        {% if item %}
+            <input type="hidden" name="item_id" value="{{ item.pk }}">
+        {% endif %}
+        {% if borrow_req %}
+            <input type="hidden" name="request_id" value="{{ borrow_req.pk }}">
+        {% endif %}
+
+        {% for field in form %}
+            <div>
+                <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700 mb-1">
+                    {{ field.label }}
+                </label>
+                {{ field }}
+                {% for error in field.errors %}
+                    <p class="text-xs text-rose-600 mt-1">{{ error }}</p>
+                {% endfor %}
+            </div>
+        {% endfor %}
+
+        <div class="flex items-center gap-3 pt-2">
+            <button type="submit" class="rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 transition-colors">
+                Submit Report
+            </button>
+            <a href="{% if item %}{% url 'item_detail' item.pk %}{% else %}{% url 'dashboard' %}{% endif %}" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}

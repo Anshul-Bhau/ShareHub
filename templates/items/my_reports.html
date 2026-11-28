@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}My Reports &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">My Reports</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Track issues you've reported and notes from your Community Manager.</p>
+    </div>
+    <a href="{% url 'report_issue' %}" class="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition-colors">
+        + Report an Issue
+    </a>
+</div>
+
+{% if issues %}
+    <div class="space-y-4">
+        {% for issue in issues %}
+            <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-base font-bold text-slate-900">{{ issue.category }}</span>
+                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border {% if issue.status == 'Resolved' %}bg-emerald-50 text-emerald-700 border-emerald-200{% elif issue.status == 'In Progress' %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-rose-50 text-rose-700 border-rose-200{% endif %}">
+                            {{ issue.status }}
+                        </span>
+                    </div>
+                    <span class="text-xs text-slate-400">{{ issue.created_at|date:"M j, Y" }}</span>
+                </div>
+
+                {% if issue.item %}
+                    <p class="text-xs text-slate-500 mt-1">
+                        Item: <a href="{% url 'item_detail' issue.item.pk %}" class="font-medium text-emerald-700 hover:underline">{{ issue.item.title }}</a>
+                        {% if issue.area %} &bull; Area: {{ issue.area }}{% endif %}
+                    </p>
+                {% elif issue.area %}
+                    <p class="text-xs text-slate-500 mt-1">Area: {{ issue.area }}</p>
+                {% endif %}
+
+                <p class="text-sm text-slate-700 mt-3 whitespace-pre-line">{{ issue.description }}</p>
+
+                {% if issue.manager_note %}
+                    <div class="mt-3 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700">
+                        <p class="font-semibold text-slate-900">Manager Note</p>
+                        <p class="mt-1 whitespace-pre-line">{{ issue.manager_note }}</p>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center">
+        <p class="text-base font-semibold text-slate-700">No issues reported</p>
+        <p class="text-sm text-slate-500 mt-1">If you ever run into a damaged or unreturned item, you can report it here.</p>
+    </div>
+{% endif %}
+{% endblock %}

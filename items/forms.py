@@ -3,7 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import BorrowRequest, Item, Profile
+from .models import BorrowRequest, Issue, Item, Profile
 
 INPUT_CLASS = (
     'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm '
@@ -118,6 +118,24 @@ class BorrowerRatingForm(forms.ModelForm):
         widgets = {
             'rating_comment': forms.TextInput(
                 attrs={'placeholder': 'Optional comment (e.g. Returned clean and on time)'}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+
+class IssueForm(forms.ModelForm):
+    class Meta:
+        model = Issue
+        fields = ('category', 'description')
+        widgets = {
+            'description': forms.Textarea(
+                attrs={
+                    'rows': 4,
+                    'placeholder': 'Describe what happened so your Community Manager can help.',
+                }
             ),
         }
 

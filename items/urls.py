@@ -14,6 +14,8 @@ urlpatterns = [
     path('requests/<int:pk>/cancel/', views.request_cancel, name='request_cancel'),
     path('requests/<int:pk>/rate/', views.rate_borrower, name='rate_borrower'),
     path('requests/<int:pk>/<str:action>/', views.request_action, name='request_action'),
+    path('issues/report/', views.report_issue, name='report_issue'),
+    path('my-reports/', views.my_reports, name='my_reports'),
     path('profile/', views.profile_view, name='profile'),
     path('accounts/signup/', views.signup_view, name='signup'),
 ]

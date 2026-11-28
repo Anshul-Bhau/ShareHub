@@ -10,8 +10,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import BorrowerRatingForm, BorrowRequestForm, ItemForm, ProfileForm, SignupForm
-from .models import BorrowRequest, Item
+from .forms import BorrowerRatingForm, BorrowRequestForm, IssueForm, ItemForm, ProfileForm, SignupForm
+from .models import BorrowRequest, Issue, Item
 from .notifications import (
     notify_new_request,
     notify_request_approved,
@@ -393,3 +393,52 @@ def profile_view(request):
             'owned_count': request.user.owned_items.count(),
         },
     )
+
+
+@login_required
+def report_issue(request):
+    """Allow a logged-in member to report an issue linked to an item and/or borrow request."""
+    item = None
+    borrow_req = None
+
+    item_id = request.POST.get('item_id') or request.GET.get('item')
+    req_id = request.POST.get('request_id') or request.GET.get('request')
+
+    if req_id:
+        borrow_req = get_object_or_404(BorrowRequest.objects.select_related('item'), pk=req_id)
+        item = borrow_req.item
+    elif item_id:
+        item = get_object_or_404(Item, pk=item_id)
+
+    if request.method == 'POST':
+        form = IssueForm(request.POST)
+        if form.is_valid():
+            issue = form.save(commit=False)
+            issue.reporter = request.user
+            issue.item = item
+            issue.borrow_request = borrow_req
+            issue.save()
+            messages.success(request, 'Your issue has been reported to your Community Manager.')
+            return redirect('my_reports')
+    else:
+        form = IssueForm()
+
+    return render(
+        request,
+        'items/report_issue.html',
+        {
+            'form': form,
+            'item': item,
+            'borrow_req': borrow_req,
+        },
+    )
+
+
+@login_required
+def my_reports(request):
+    """Show issues reported by the logged-in user, their status, and manager notes."""
+    issues = (
+        Issue.objects.filter(reporter=request.user)
+        .select_related('item', 'borrow_request', 'resolved_by')
+    )
+    return render(request, 'items/my_reports.html', {'issues': issues})
