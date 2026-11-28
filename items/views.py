@@ -12,14 +12,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import BorrowerRatingForm, BorrowRequestForm, IssueForm, ItemForm, ProfileForm, SignupForm
-from .models import BorrowRequest, Issue, Item
+from .forms import (
+    BorrowerRatingForm,
+    BorrowRequestForm,
+    IssueForm,
+    ItemForm,
+    ItemWantedForm,
+    ProfileForm,
+    SignupForm,
+    WantedOfferForm,
+)
+from .models import BorrowRequest, Issue, Item, ItemWanted, WantedOffer
 from .notifications import (
     notify_issue_resolved,
     notify_new_request,
     notify_request_approved,
     notify_request_declined,
     notify_request_returned,
+    notify_wanted_offer,
 )
 
 
@@ -566,3 +576,145 @@ def manager_issue_update(request, pk):
 
     messages.success(request, f'Issue #{issue.pk} updated to {issue.status}.')
     return redirect('manager_issue_detail', pk=issue.pk)
+
+
+def board_list(request):
+    """List Open ItemWanted posts with search, category/area filters, pagination, and My requests."""
+    query = request.GET.get('q', '').strip()
+    category = request.GET.get('category', '').strip()
+    area = request.GET.get('area', '').strip()
+
+    posts = (
+        ItemWanted.objects.filter(status=ItemWanted.Status.OPEN)
+        .select_related('requester', 'requester__profile')
+        .order_by('-created_at', '-id')
+    )
+    if query:
+        posts = posts.filter(title__icontains=query)
+    if category:
+        posts = posts.filter(category=category)
+    if area:
+        posts = posts.filter(area__iexact=area)
+
+    paginator = Paginator(posts, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    areas = (
+        ItemWanted.objects.filter(status=ItemWanted.Status.OPEN)
+        .exclude(area='')
+        .values_list('area', flat=True)
+        .distinct()
+        .order_by('area')
+    )
+
+    my_posts = (
+        ItemWanted.objects.filter(requester=request.user).order_by('-created_at', '-id')
+        if request.user.is_authenticated
+        else ItemWanted.objects.none()
+    )
+
+    return render(
+        request,
+        'items/board_list.html',
+        {
+            'posts': page_obj,
+            'page_obj': page_obj,
+            'my_posts': my_posts,
+            'query': query,
+            'selected_category': category,
+            'selected_area': area,
+            'categories': Item.Category.choices,
+            'areas': areas,
+        },
+    )
+
+
+@login_required
+def board_create(request):
+    """Create a new ItemWanted post."""
+    if request.method == 'POST':
+        form = ItemWantedForm(request.POST)
+        if form.is_valid():
+            post = form.save(commit=False)
+            post.requester = request.user
+            post.save()
+            messages.success(request, f'Posted "{post.title}" to the Request Board.')
+            return redirect('board_detail', pk=post.pk)
+    else:
+        initial = {}
+        if hasattr(request.user, 'profile') and request.user.profile.area:
+            initial['area'] = request.user.profile.area
+        form = ItemWantedForm(initial=initial)
+
+    return render(request, 'items/board_form.html', {'form': form})
+
+
+def board_detail(request, pk):
+    """Show an ItemWanted post, its offers, and allow neighbours to make one offer."""
+    post = get_object_or_404(
+        ItemWanted.objects.select_related('requester', 'requester__profile'),
+        pk=pk,
+    )
+    offers = post.offers.select_related('offered_by', 'offered_by__profile', 'item')
+
+    user_offer = None
+    if request.user.is_authenticated:
+        user_offer = post.offers.filter(offered_by=request.user).first()
+
+    form = None
+    if request.method == 'POST':
+        if not request.user.is_authenticated:
+            return redirect('login')
+        if post.requester == request.user:
+            raise PermissionDenied('You cannot make an offer on your own request.')
+        if post.status != ItemWanted.Status.OPEN:
+            messages.error(request, 'This request is no longer open for offers.')
+            return redirect('board_detail', pk=post.pk)
+        if user_offer is not None:
+            messages.warning(request, 'You have already made an offer on this request.')
+            return redirect('board_detail', pk=post.pk)
+
+        form = WantedOfferForm(request.POST, user=request.user)
+        if form.is_valid():
+            offer = form.save(commit=False)
+            offer.wanted = post
+            offer.offered_by = request.user
+            offer.save()
+            notify_wanted_offer(offer)
+            messages.success(request, 'Your offer has been sent!')
+            return redirect('board_detail', pk=post.pk)
+    elif request.user.is_authenticated and post.requester != request.user and user_offer is None:
+        form = WantedOfferForm(user=request.user)
+
+    return render(
+        request,
+        'items/board_detail.html',
+        {
+            'post': post,
+            'offers': offers,
+            'user_offer': user_offer,
+            'form': form,
+        },
+    )
+
+
+@login_required
+@require_POST
+def board_status_action(request, pk, action):
+    """Allow requester to mark an ItemWanted post Fulfilled or Closed (POST-only)."""
+    post = get_object_or_404(ItemWanted, pk=pk)
+    if post.requester != request.user:
+        raise PermissionDenied('Only the requester can update this post.')
+
+    if action == 'fulfill':
+        post.status = ItemWanted.Status.FULFILLED
+        post.save()
+        messages.success(request, f'Marked "{post.title}" as fulfilled.')
+    elif action == 'close':
+        post.status = ItemWanted.Status.CLOSED
+        post.save()
+        messages.info(request, f'Closed "{post.title}".')
+    else:
+        messages.error(request, 'Unknown action.')
+
+    return redirect('board_detail', pk=post.pk)

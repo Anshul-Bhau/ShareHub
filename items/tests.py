@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import BorrowRequest, Issue, Item, Profile
+from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
 
 
 class ShareHubFlowTests(TestCase):
@@ -599,3 +599,119 @@ class CommunityManagerTests(TestCase):
         self.assertIsNotNone(issue.resolved_at)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('Issue resolved', mail.outbox[0].subject)
+
+
+class RequestBoardTests(TestCase):
+    def setUp(self):
+        self.requester = User.objects.create_user(
+            username='rb_req', email='req@example.com', password='password123'
+        )
+        self.requester.profile.area = 'Block A'
+        self.requester.profile.save()
+
+        self.helper = User.objects.create_user(
+            username='rb_helper', email='helper@example.com', password='password123'
+        )
+        self.helper_item = Item.objects.create(
+            owner=self.helper,
+            title='Step Stool',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+
+    def test_board_date_validation_and_area_prefill(self):
+        today = timezone.localdate()
+        self.client.login(username='rb_req', password='password123')
+
+        get_resp = self.client.get(reverse('board_create'))
+        self.assertContains(get_resp, 'Block A')
+
+        past_resp = self.client.post(
+            reverse('board_create'),
+            {
+                'title': 'Need Ladder',
+                'category': Item.Category.TOOL,
+                'area': 'Block A',
+                'needed_from': (today - timedelta(days=1)).isoformat(),
+                'needed_until': (today + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertContains(past_resp, 'Needed from date cannot be in the past.')
+
+        bad_range_resp = self.client.post(
+            reverse('board_create'),
+            {
+                'title': 'Need Ladder',
+                'category': Item.Category.TOOL,
+                'area': 'Block A',
+                'needed_from': (today + timedelta(days=3)).isoformat(),
+                'needed_until': (today + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertContains(bad_range_resp, 'Needed until date must be on or after needed from date.')
+
+    @override_settings(
+        MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}}
+    )
+    def test_offer_rules_email_and_requester_only_status_actions(self):
+        today = timezone.localdate()
+        post = ItemWanted.objects.create(
+            requester=self.requester,
+            title='Need Soldering Iron',
+            category=Item.Category.TOOL,
+            area='Block A',
+            needed_from=today + timedelta(days=1),
+            needed_until=today + timedelta(days=3),
+        )
+
+        # Requester cannot offer on own post
+        self.client.login(username='rb_req', password='password123')
+        self.assertEqual(
+            self.client.post(
+                reverse('board_detail', args=[post.pk]),
+                {'message': 'Self offer'},
+            ).status_code,
+            403,
+        )
+
+        # Non-requester cannot fulfill or close post
+        self.client.login(username='rb_helper', password='password123')
+        self.assertEqual(
+            self.client.post(reverse('board_status_action', args=[post.pk, 'fulfill'])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse('board_status_action', args=[post.pk, 'close'])).status_code,
+            403,
+        )
+
+        # Helper makes an offer with an item -> emails requester
+        offer_resp = self.client.post(
+            reverse('board_detail', args=[post.pk]),
+            {'item': self.helper_item.pk, 'message': 'You can borrow mine!'},
+            follow=True,
+        )
+        self.assertContains(offer_resp, 'Step Stool')
+        self.assertEqual(WantedOffer.objects.filter(wanted=post, offered_by=self.helper).count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('New offer', mail.outbox[0].subject)
+
+        # Second offer by same user is blocked
+        dup_resp = self.client.post(
+            reverse('board_detail', args=[post.pk]),
+            {'message': 'Second offer'},
+            follow=True,
+        )
+        self.assertContains(dup_resp, 'already made an offer')
+        self.assertEqual(WantedOffer.objects.filter(wanted=post, offered_by=self.helper).count(), 1)
+
+        # Requester can mark fulfilled
+        self.client.login(username='rb_req', password='password123')
+        fulfill_resp = self.client.post(
+            reverse('board_status_action', args=[post.pk, 'fulfill']),
+            follow=True,
+        )
+        self.assertContains(fulfill_resp, 'Fulfilled')
+        post.refresh_from_db()
+        self.assertEqual(post.status, ItemWanted.Status.FULFILLED)

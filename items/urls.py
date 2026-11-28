@@ -19,6 +19,10 @@ urlpatterns = [
     path('manager/', views.manager_dashboard, name='manager_dashboard'),
     path('manager/issues/<int:pk>/', views.manager_issue_detail, name='manager_issue_detail'),
     path('manager/issues/<int:pk>/update/', views.manager_issue_update, name='manager_issue_update'),
+    path('board/', views.board_list, name='board_list'),
+    path('board/new/', views.board_create, name='board_create'),
+    path('board/<int:pk>/', views.board_detail, name='board_detail'),
+    path('board/<int:pk>/<str:action>/', views.board_status_action, name='board_status_action'),
     path('profile/', views.profile_view, name='profile'),
     path('accounts/signup/', views.signup_view, name='signup'),
 ]

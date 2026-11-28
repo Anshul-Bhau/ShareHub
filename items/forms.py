@@ -3,7 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import BorrowRequest, Issue, Item, Profile
+from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
 
 INPUT_CLASS = (
     'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm '
@@ -142,3 +142,62 @@ class IssueForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         _apply_input_styles(self)
+
+
+class ItemWantedForm(forms.ModelForm):
+    class Meta:
+        model = ItemWanted
+        fields = ('title', 'description', 'category', 'area', 'needed_from', 'needed_until')
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Optional details...'}),
+            'needed_from': forms.DateInput(attrs={'type': 'date'}),
+            'needed_until': forms.DateInput(attrs={'type': 'date'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get('needed_from')
+        until = cleaned_data.get('needed_until')
+        today = timezone.localdate()
+
+        if start and start < today:
+            self.add_error('needed_from', 'Needed from date cannot be in the past.')
+        if start and until and until < start:
+            self.add_error('needed_until', 'Needed until date must be on or after needed from date.')
+        return cleaned_data
+
+
+class WantedOfferForm(forms.ModelForm):
+    class Meta:
+        model = WantedOffer
+        fields = ('item', 'message')
+        widgets = {
+            'message': forms.Textarea(
+                attrs={
+                    'rows': 3,
+                    'placeholder': 'Let the requester know when and where they can pick it up.',
+                }
+            ),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None:
+            self.fields['item'].queryset = Item.objects.filter(owner=user).order_by('title')
+        else:
+            self.fields['item'].queryset = Item.objects.none()
+        self.fields['item'].required = False
+        self.fields['item'].empty_label = 'Message only (no listed item)'
+        _apply_input_styles(self)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        item = cleaned_data.get('item')
+        message = (cleaned_data.get('message') or '').strip()
+        if not item and not message:
+            raise forms.ValidationError('Please select one of your items or write a message.')
+        return cleaned_data

@@ -96,3 +96,20 @@ def notify_issue_resolved(issue):
         recipient_list=[_recipient_email(reporter)],
         fail_silently=True,
     )
+
+
+def notify_wanted_offer(offer):
+    requester = offer.wanted.requester
+    item_line = f'Offered item: {offer.item.title}\n' if offer.item else ''
+    send_mail(
+        subject=f'[ShareHub] New offer for "{offer.wanted.title}"',
+        message=(
+            f'Hi {requester.username},\n\n'
+            f'{offer.offered_by.username} offered to help with your request "{offer.wanted.title}".\n'
+            f'{item_line}'
+            f'Message: {offer.message or "(none)"}\n'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[_recipient_email(requester)],
+        fail_silently=True,
+    )
