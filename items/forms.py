@@ -104,3 +104,23 @@ class BorrowRequestForm(forms.ModelForm):
         if start and due and due < start:
             self.add_error('due_date', 'Return due date must be on or after the start date.')
         return cleaned_data
+
+
+class BorrowerRatingForm(forms.ModelForm):
+    borrower_rating = forms.ChoiceField(
+        choices=[(i, f'{i} ★') for i in range(5, 0, -1)],
+        label='Rating',
+    )
+
+    class Meta:
+        model = BorrowRequest
+        fields = ('borrower_rating', 'rating_comment')
+        widgets = {
+            'rating_comment': forms.TextInput(
+                attrs={'placeholder': 'Optional comment (e.g. Returned clean and on time)'}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_input_styles(self)

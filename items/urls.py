@@ -11,6 +11,7 @@ urlpatterns = [
     path('items/<int:pk>/delete/', views.item_delete, name='item_delete'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('requests/<int:pk>/cancel/', views.request_cancel, name='request_cancel'),
+    path('requests/<int:pk>/rate/', views.rate_borrower, name='rate_borrower'),
     path('requests/<int:pk>/<str:action>/', views.request_action, name='request_action'),
     path('profile/', views.profile_view, name='profile'),
     path('accounts/signup/', views.signup_view, name='signup'),

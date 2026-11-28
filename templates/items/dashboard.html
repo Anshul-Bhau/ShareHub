@@ -46,13 +46,15 @@
                                 </span>
                                 {% if req.is_overdue %}
                                     <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 border border-rose-300">
-                                        Overdue
+                                        Overdue ({{ req.days_overdue }} day{{ req.days_overdue|pluralize }})
                                     </span>
                                 {% endif %}
                             </div>
                             <p class="text-sm text-slate-600">
                                 Requested by <strong>{{ req.borrower.username }}</strong>
-                                <span class="text-xs text-slate-500">({{ req.borrower.profile.returned_on_time_count }} returned on time)</span>
+                                <span class="text-xs text-slate-500">
+                                    ({{ req.borrower.profile.returned_on_time_count }} returned on time{% if req.borrower.profile.average_rating %} &bull; ★ {{ req.borrower.profile.average_rating }}/5{% endif %})
+                                </span>
                             </p>
                             <p class="text-xs text-slate-500">
                                 Dates: <strong>{{ req.requested_from|date:"M j, Y" }}</strong> &rarr; Due <strong>{{ req.due_date|date:"M j, Y" }}</strong>
@@ -84,6 +86,31 @@
                                         Mark Returned
                                     </button>
                                 </form>
+                            {% elif req.status == 'Returned' %}
+                                {% if req.borrower_rating %}
+                                    <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                                        <span class="font-semibold text-amber-600">★ {{ req.borrower_rating }}/5</span>
+                                        {% if req.rating_comment %}
+                                            <span class="text-slate-500 ml-1">&mdash; {{ req.rating_comment }}</span>
+                                        {% endif %}
+                                    </div>
+                                {% else %}
+                                    <form method="post" action="{% url 'rate_borrower' req.pk %}" class="flex flex-wrap items-center gap-2">
+                                        {% csrf_token %}
+                                        <select name="borrower_rating" required class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900">
+                                            <option value="5">5 ★</option>
+                                            <option value="4">4 ★</option>
+                                            <option value="3">3 ★</option>
+                                            <option value="2">2 ★</option>
+                                            <option value="1">1 ★</option>
+                                        </select>
+                                        <input type="text" name="rating_comment" placeholder="Optional comment"
+                                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 w-40">
+                                        <button type="submit" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors">
+                                            Rate Borrower
+                                        </button>
+                                    </form>
+                                {% endif %}
                             {% endif %}
                         </div>
                     </div>
@@ -112,7 +139,7 @@
                                 </span>
                                 {% if req.is_overdue %}
                                     <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 border border-rose-300">
-                                        Overdue
+                                        Overdue ({{ req.days_overdue }} day{{ req.days_overdue|pluralize }})
                                     </span>
                                 {% endif %}
                             </div>
