@@ -10,8 +10,9 @@ Reliable neighbourhood lending built with **Django + SQLite + Django Templates +
 ## Quick Start
 
 ```powershell
-# 1. Activate virtual environment
+# 1. Activate virtual environment and install dependencies
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 
 # 2. Apply migrations & seed demo data (3 users, 12 items, sample requests)
 python manage.py migrate
