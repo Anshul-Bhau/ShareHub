@@ -9,8 +9,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import BorrowRequestForm, ItemForm, ProfileForm, SignupForm
+from .forms import BorrowerRatingForm, BorrowRequestForm, ItemForm, ProfileForm, SignupForm
 from .models import BorrowRequest, Item
+from .notifications import (
+    notify_new_request,
+    notify_request_approved,
+    notify_request_declined,
+    notify_request_returned,
+)
 
 
 def item_list(request):
@@ -99,6 +105,7 @@ def item_detail(request, pk):
                 borrow_req.item = item
                 borrow_req.borrower = request.user
                 borrow_req.save()
+                notify_new_request(borrow_req)
                 messages.success(
                     request,
                     f'Borrow request sent to {item.owner.username}! Check your Dashboard for updates.',
@@ -269,6 +276,7 @@ def request_action(request, pk, action):
             borrow_req.save()
             item.is_available = False
             item.save()
+            notify_request_approved(borrow_req)
             messages.success(
                 request,
                 f'Approved request from {borrow_req.borrower.username}. Your contact info is now visible to them.',
@@ -279,6 +287,7 @@ def request_action(request, pk, action):
         else:
             borrow_req.status = BorrowRequest.Status.DECLINED
             borrow_req.save()
+            notify_request_declined(borrow_req)
             messages.info(request, f'Declined request from {borrow_req.borrower.username}.')
     elif action == 'return':
         if borrow_req.status != BorrowRequest.Status.APPROVED:
@@ -294,6 +303,7 @@ def request_action(request, pk, action):
             ).exists()
             item.is_available = not has_other_active
             item.save()
+            notify_request_returned(borrow_req)
 
             if today <= borrow_req.due_date:
                 messages.success(request, f'"{item.title}" marked returned on time!')
@@ -301,6 +311,28 @@ def request_action(request, pk, action):
                 messages.warning(request, f'"{item.title}" marked returned (past due date).')
     else:
         messages.error(request, 'Unknown action.')
+
+    return redirect('dashboard')
+
+
+@login_required
+@require_POST
+def rate_borrower(request, pk):
+    """Allow item owner to rate the borrower 1-5 stars after return."""
+    borrow_req = get_object_or_404(BorrowRequest.objects.select_related('item', 'borrower'), pk=pk)
+    if borrow_req.item.owner != request.user:
+        raise PermissionDenied('Only the item owner can rate this borrower.')
+
+    if borrow_req.status != BorrowRequest.Status.RETURNED:
+        messages.error(request, 'You can only rate a borrower after the item is returned.')
+        return redirect('dashboard')
+
+    form = BorrowerRatingForm(request.POST, instance=borrow_req)
+    if form.is_valid():
+        form.save()
+        messages.success(request, f'Saved your rating for {borrow_req.borrower.username}.')
+    else:
+        messages.error(request, 'Please select a valid rating between 1 and 5.')
 
     return redirect('dashboard')
 

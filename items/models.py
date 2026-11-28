@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import F
+from django.db.models import Avg, F
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -29,6 +30,17 @@ class Profile(models.Model):
         return self.user.borrow_requests.filter(
             status=BorrowRequest.Status.RETURNED,
         ).count()
+
+    @property
+    def average_rating(self):
+        agg = self.user.borrow_requests.filter(
+            borrower_rating__isnull=False,
+        ).aggregate(avg=Avg('borrower_rating'))
+        return round(agg['avg'], 1) if agg['avg'] is not None else None
+
+    @property
+    def rating_count(self):
+        return self.user.borrow_requests.filter(borrower_rating__isnull=False).count()
 
 
 @receiver(post_save, sender=User)
@@ -98,6 +110,12 @@ class BorrowRequest(models.Model):
     due_date = models.DateField()
     message = models.TextField(blank=True)
     returned_at = models.DateField(null=True, blank=True)
+    borrower_rating = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+    )
+    rating_comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -112,6 +130,12 @@ class BorrowRequest(models.Model):
             self.status == self.Status.APPROVED
             and self.due_date < timezone.localdate()
         )
+
+    @property
+    def days_overdue(self):
+        if not self.is_overdue:
+            return 0
+        return (timezone.localdate() - self.due_date).days
 
     @property
     def returned_on_time(self):

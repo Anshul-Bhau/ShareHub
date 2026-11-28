@@ -1,6 +1,8 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -358,3 +360,97 @@ class UsabilityTests(TestCase):
 
         detail = self.client.get(reverse('item_detail', args=[newest.pk]))
         self.assertContains(detail, 'Booked dates')
+
+
+class TrustAndReliabilityTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username='t_owner', email='owner@example.com', password='password123'
+        )
+        self.borrower = User.objects.create_user(
+            username='t_borrower', email='borrower@example.com', password='password123'
+        )
+        self.item = Item.objects.create(
+            owner=self.owner,
+            title='Digital Multimeter',
+            category=Item.Category.EQUIPMENT,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+
+    def test_rate_borrower_and_profile_average(self):
+        today = timezone.localdate()
+        req = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.RETURNED,
+            requested_from=today - timedelta(days=3),
+            due_date=today - timedelta(days=1),
+            returned_at=today - timedelta(days=1),
+        )
+
+        # Non-owner cannot rate
+        self.client.login(username='t_borrower', password='password123')
+        self.assertEqual(
+            self.client.post(reverse('rate_borrower', args=[req.pk]), {'borrower_rating': 5}).status_code,
+            403,
+        )
+
+        # Owner rates 4 stars
+        self.client.login(username='t_owner', password='password123')
+        resp = self.client.post(
+            reverse('rate_borrower', args=[req.pk]),
+            {'borrower_rating': 4, 'rating_comment': 'Returned clean!'},
+            follow=True,
+        )
+        self.assertContains(resp, 'Saved your rating')
+        req.refresh_from_db()
+        self.assertEqual(req.borrower_rating, 4)
+        self.assertEqual(self.borrower.profile.average_rating, 4.0)
+
+        self.client.login(username='t_borrower', password='password123')
+        profile_resp = self.client.get(reverse('profile'))
+        self.assertContains(profile_resp, '4.0 / 5')
+
+    @override_settings(
+        MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}}
+    )
+    def test_notification_emails_and_overdue_command(self):
+        today = timezone.localdate()
+
+        # 1. New request email
+        self.client.login(username='t_borrower', password='password123')
+        self.client.post(
+            reverse('item_detail', args=[self.item.pk]),
+            {
+                'requested_from': today.isoformat(),
+                'due_date': (today + timedelta(days=2)).isoformat(),
+                'message': 'Testing notifications',
+            },
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('New borrow request', mail.outbox[0].subject)
+
+        req = BorrowRequest.objects.get(item=self.item, borrower=self.borrower)
+
+        # 2. Approved email
+        self.client.login(username='t_owner', password='password123')
+        self.client.post(reverse('request_action', args=[req.pk, 'approve']))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn('Request approved', mail.outbox[1].subject)
+
+        # 3. Overdue days badge & overdue reminder command
+        req.refresh_from_db()
+        req.due_date = today - timedelta(days=3)
+        req.save()
+        dash = self.client.get(reverse('dashboard'))
+        self.assertContains(dash, 'Overdue (3 days)')
+
+        call_command('send_overdue_reminders')
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertIn('Overdue reminder', mail.outbox[2].subject)
+
+        # 4. Returned email
+        self.client.post(reverse('request_action', args=[req.pk, 'return']))
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertIn('Return confirmed', mail.outbox[3].subject)
