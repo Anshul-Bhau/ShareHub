@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Issue #{{ issue.pk }} &mdash; Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'manager_dashboard' %}" class="text-sm font-medium text-slate-600 hover:text-emerald-700">&larr; Back to Manager Dashboard</a>
+</div>
+
+<div class="max-w-2xl bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-8 space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <div class="flex items-center gap-2.5">
+                <h1 class="text-2xl font-bold text-slate-900">Issue #{{ issue.pk }}: {{ issue.category }}</h1>
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border {% if issue.status == 'Resolved' %}bg-emerald-50 text-emerald-700 border-emerald-200{% elif issue.status == 'In Progress' %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-rose-50 text-rose-700 border-rose-200{% endif %}">
+                    {{ issue.status }}
+                </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+                Area: <strong>{{ issue.area }}</strong> &bull;
+                Reported by <strong>{{ issue.reporter.username }}</strong> on {{ issue.created_at|date:"M j, Y" }}
+            </p>
+        </div>
+    </div>
+
+    {% if issue.item %}
+        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700">
+            <p><strong>Item:</strong> <a href="{% url 'item_detail' issue.item.pk %}" class="text-emerald-700 hover:underline">{{ issue.item.title }}</a> (Owner: {{ issue.item.owner.username }})</p>
+            {% if issue.borrow_request %}
+                <p class="mt-0.5"><strong>Borrow Request:</strong> {{ issue.borrow_request.requested_from|date:"M j, Y" }} &ndash; {{ issue.borrow_request.due_date|date:"M j, Y" }} ({{ issue.borrow_request.status }})</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Description</h2>
+        <p class="mt-1.5 text-sm text-slate-800 whitespace-pre-line">{{ issue.description }}</p>
+    </div>
+
+    {% if issue.resolved_by %}
+        <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+            Resolved by <strong>{{ issue.resolved_by.username }}</strong> on {{ issue.resolved_at|date:"M j, Y H:i" }}
+        </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'manager_issue_update' issue.pk %}" class="pt-5 border-t border-slate-200 space-y-4">
+        {% csrf_token %}
+        <div>
+            <label for="status" class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+            <select name="status" id="status" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                {% for val, label in statuses %}
+                    <option value="{{ val }}" {% if issue.status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="manager_note" class="block text-sm font-medium text-slate-700 mb-1">Manager Note</label>
+            <textarea name="manager_note" id="manager_note" rows="3" placeholder="Add a note for the reporter..."
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">{{ issue.manager_note }}</textarea>
+        </div>
+        <button type="submit" class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+            Update Issue
+        </button>
+    </form>
+</div>
+{% endblock %}

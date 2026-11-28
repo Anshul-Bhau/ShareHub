@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}Manager Dashboard &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Community Manager Dashboard</h1>
+        <p class="text-sm text-slate-500 mt-0.5">
+            Managing area: <strong class="text-slate-700">{{ managed_area|default:"No area assigned" }}</strong>
+        </p>
+    </div>
+</div>
+
+<div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
+    <div class="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
+        <div class="text-2xl font-bold text-rose-700">{{ open_count }}</div>
+        <div class="text-xs font-medium text-slate-600 mt-0.5">Open issues</div>
+    </div>
+    <div class="bg-white border border-amber-200 rounded-xl p-4 shadow-sm">
+        <div class="text-2xl font-bold text-amber-700">{{ in_progress_count }}</div>
+        <div class="text-xs font-medium text-slate-600 mt-0.5">In Progress</div>
+    </div>
+    <div class="bg-white border border-emerald-200 rounded-xl p-4 shadow-sm">
+        <div class="text-2xl font-bold text-emerald-700">{{ resolved_count }}</div>
+        <div class="text-xs font-medium text-slate-600 mt-0.5">Resolved</div>
+    </div>
+    <div class="bg-white border border-rose-300 rounded-xl p-4 shadow-sm">
+        <div class="text-2xl font-bold text-rose-800">{{ overdue_loans_count }}</div>
+        <div class="text-xs font-medium text-slate-600 mt-0.5">Overdue loans</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div class="text-2xl font-bold text-slate-900">{{ active_loans_count }}</div>
+        <div class="text-xs font-medium text-slate-600 mt-0.5">Active loans</div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h2 class="text-lg font-bold text-slate-900">Reported Issues</h2>
+            <form method="get" class="flex flex-wrap items-center gap-2">
+                <select name="status" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900">
+                    <option value="">All statuses</option>
+                    {% for val, label in statuses %}
+                        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select name="category" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900">
+                    <option value="">All categories</option>
+                    {% for val, label in categories %}
+                        <option value="{{ val }}" {% if category_filter == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
+                    Filter
+                </button>
+                {% if status_filter or category_filter %}
+                    <a href="{% url 'manager_dashboard' %}" class="text-xs text-slate-500 hover:underline">Clear</a>
+                {% endif %}
+            </form>
+        </div>
+
+        {% if issues %}
+            <div class="space-y-3">
+                {% for issue in issues %}
+                    <a href="{% url 'manager_issue_detail' issue.pk %}" class="block bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-emerald-300 transition-colors">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-bold text-slate-900">{{ issue.category }}</span>
+                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border {% if issue.status == 'Resolved' %}bg-emerald-50 text-emerald-700 border-emerald-200{% elif issue.status == 'In Progress' %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-rose-50 text-rose-700 border-rose-200{% endif %}">
+                                    {{ issue.status }}
+                                </span>
+                            </div>
+                            <span class="text-xs text-slate-400">{{ issue.created_at|date:"M j, Y" }}</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1">
+                            Reporter: <strong>{{ issue.reporter.username }}</strong>
+                            {% if issue.item %} &bull; Item: <strong>{{ issue.item.title }}</strong>{% endif %}
+                        </p>
+                        <p class="text-sm text-slate-700 mt-2 line-clamp-2">{{ issue.description }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center">
+                <p class="text-sm font-semibold text-slate-700">No matching issues in {{ managed_area|default:"your area" }}</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="space-y-4">
+        <h2 class="text-lg font-bold text-slate-900">Overdue loans in my colony</h2>
+        {% if overdue_loans %}
+            <div class="space-y-3">
+                {% for loan in overdue_loans %}
+                    <div class="bg-white border border-rose-300 rounded-xl p-4 shadow-sm">
+                        <div class="flex items-center justify-between gap-2">
+                            <a href="{% url 'item_detail' loan.item.pk %}" class="text-sm font-bold text-slate-900 hover:text-emerald-700">
+                                {{ loan.item.title }}
+                            </a>
+                            <span class="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
+                                {{ loan.days_overdue }}d overdue
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Borrower: <strong>{{ loan.borrower.username }}</strong>
+                            {% if loan.borrower.profile.phone %} ({{ loan.borrower.profile.phone }}){% endif %}
+                        </p>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Owner: {{ loan.item.owner.username }} &bull; Due {{ loan.due_date|date:"M j, Y" }}
+                        </p>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="bg-white border border-dashed border-slate-300 rounded-xl p-6 text-center">
+                <p class="text-sm text-slate-600">No overdue loans right now.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

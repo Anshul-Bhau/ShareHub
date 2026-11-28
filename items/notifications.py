@@ -80,3 +80,19 @@ def notify_request_overdue(borrow_req):
         recipient_list=[_recipient_email(borrower)],
         fail_silently=True,
     )
+
+
+def notify_issue_resolved(issue):
+    reporter = issue.reporter
+    send_mail(
+        subject=f'[ShareHub] Issue resolved: {issue.category}',
+        message=(
+            f'Hi {reporter.username},\n\n'
+            f'Your reported issue ({issue.category}) has been marked Resolved by '
+            f'{issue.resolved_by.username if issue.resolved_by else "a Community Manager"}.\n'
+            f'Manager note: {issue.manager_note or "(none)"}\n'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[_recipient_email(reporter)],
+        fail_silently=True,
+    )

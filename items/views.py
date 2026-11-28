@@ -1,3 +1,5 @@
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -13,11 +15,25 @@ from django.views.decorators.http import require_POST
 from .forms import BorrowerRatingForm, BorrowRequestForm, IssueForm, ItemForm, ProfileForm, SignupForm
 from .models import BorrowRequest, Issue, Item
 from .notifications import (
+    notify_issue_resolved,
     notify_new_request,
     notify_request_approved,
     notify_request_declined,
     notify_request_returned,
 )
+
+
+def manager_required(view_func):
+    """Require login and Community Manager role, otherwise raise 403."""
+
+    @login_required
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not hasattr(request.user, 'profile') or not request.user.profile.is_manager:
+            raise PermissionDenied('Only Community Managers can access this page.')
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
 
 
 def landing(request):
@@ -442,3 +458,111 @@ def my_reports(request):
         .select_related('item', 'borrow_request', 'resolved_by')
     )
     return render(request, 'items/my_reports.html', {'issues': issues})
+
+
+@manager_required
+def manager_dashboard(request):
+    """Community Manager dashboard scoped to the manager's managed_area."""
+    managed_area = request.user.profile.managed_area.strip()
+    today = timezone.localdate()
+
+    if managed_area:
+        area_issues = Issue.objects.filter(area__iexact=managed_area)
+        area_loans = BorrowRequest.objects.filter(
+            item__area__iexact=managed_area,
+            status=BorrowRequest.Status.APPROVED,
+        )
+    else:
+        area_issues = Issue.objects.none()
+        area_loans = BorrowRequest.objects.none()
+
+    open_count = area_issues.filter(status=Issue.Status.OPEN).count()
+    in_progress_count = area_issues.filter(status=Issue.Status.IN_PROGRESS).count()
+    resolved_count = area_issues.filter(status=Issue.Status.RESOLVED).count()
+    active_loans_count = area_loans.count()
+    overdue_loans = area_loans.filter(due_date__lt=today).select_related(
+        'item', 'item__owner', 'borrower', 'borrower__profile'
+    )
+    overdue_loans_count = overdue_loans.count()
+
+    status_filter = request.GET.get('status', '').strip()
+    category_filter = request.GET.get('category', '').strip()
+    filtered_issues = area_issues.select_related('reporter', 'item', 'resolved_by')
+    if status_filter:
+        filtered_issues = filtered_issues.filter(status=status_filter)
+    if category_filter:
+        filtered_issues = filtered_issues.filter(category=category_filter)
+
+    return render(
+        request,
+        'items/manager_dashboard.html',
+        {
+            'managed_area': managed_area,
+            'open_count': open_count,
+            'in_progress_count': in_progress_count,
+            'resolved_count': resolved_count,
+            'active_loans_count': active_loans_count,
+            'overdue_loans_count': overdue_loans_count,
+            'overdue_loans': overdue_loans,
+            'issues': filtered_issues,
+            'status_filter': status_filter,
+            'category_filter': category_filter,
+            'statuses': Issue.Status.choices,
+            'categories': Issue.Category.choices,
+        },
+    )
+
+
+def _check_manager_issue_area(request, issue):
+    managed_area = request.user.profile.managed_area.strip().lower()
+    if not managed_area or issue.area.strip().lower() != managed_area:
+        raise PermissionDenied('This issue is outside your managed area.')
+
+
+@manager_required
+def manager_issue_detail(request, pk):
+    """View an issue in the manager's area."""
+    issue = get_object_or_404(
+        Issue.objects.select_related('reporter', 'item', 'borrow_request', 'resolved_by'),
+        pk=pk,
+    )
+    _check_manager_issue_area(request, issue)
+    return render(
+        request,
+        'items/manager_issue_detail.html',
+        {
+            'issue': issue,
+            'statuses': Issue.Status.choices,
+        },
+    )
+
+
+@manager_required
+@require_POST
+def manager_issue_update(request, pk):
+    """Update issue status and manager note (POST-only, scoped to managed_area)."""
+    issue = get_object_or_404(Issue.objects.select_related('reporter'), pk=pk)
+    _check_manager_issue_area(request, issue)
+
+    new_status = request.POST.get('status', '').strip()
+    manager_note = request.POST.get('manager_note', '').strip()
+
+    valid_statuses = {choice[0] for choice in Issue.Status.choices}
+    if new_status not in valid_statuses:
+        messages.error(request, 'Invalid status selected.')
+        return redirect('manager_issue_detail', pk=issue.pk)
+
+    issue.status = new_status
+    issue.manager_note = manager_note
+    if new_status == Issue.Status.RESOLVED:
+        issue.resolved_by = request.user
+        issue.resolved_at = timezone.now()
+        issue.save()
+        notify_issue_resolved(issue)
+    else:
+        issue.resolved_by = None
+        issue.resolved_at = None
+        issue.save()
+
+    messages.success(request, f'Issue #{issue.pk} updated to {issue.status}.')
+    return redirect('manager_issue_detail', pk=issue.pk)
