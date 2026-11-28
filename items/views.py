@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -17,6 +18,21 @@ from .notifications import (
     notify_request_declined,
     notify_request_returned,
 )
+
+
+def landing(request):
+    """Landing page with short pitch, live community counts, and Browse CTA."""
+    return render(
+        request,
+        'items/landing.html',
+        {
+            'items_count': Item.objects.count(),
+            'members_count': User.objects.count(),
+            'returns_count': BorrowRequest.objects.filter(
+                status=BorrowRequest.Status.RETURNED
+            ).count(),
+        },
+    )
 
 
 def item_list(request):

@@ -2,10 +2,15 @@
 
 Reliable neighbourhood lending built with **Django + SQLite + Django Templates + Tailwind CSS (CDN)**.
 
-## Core Reliability Features
-1. **Clear request / approve / return flow**: Borrowers request specific dates; owners approve, decline, or mark items returned from a two-tab Dashboard.
-2. **Visible availability status**: Items display `Available` / `Lent out` badges, and overlapping approved requests are blocked automatically.
-3. **Return deadlines & trust**: Overdue borrows are flagged on the Dashboard, owner contact details are revealed only after approval, and profiles track a borrower's **Returned on time** count.
+## Features
+- **Landing & Browse**: Live community stats (items shared, members, successful returns), newest-first browse with 12-per-page pagination, search by name/description, filters by category and area, and `Available` / `Lent out` badges.
+- **Auth & Profiles**: Signup, login, logout, neighbourhood/area and phone settings, plus borrower reliability stats (**Returned on time** count and **1–5 star average rating**).
+- **Item Management**: Owner-only add, edit, **My Items** page, and delete (blocked while lent out).
+- **Reliable Borrow Flow**: Booked date ranges shown on item pages, validation against self-borrowing, past dates, invalid date ranges, and overlapping approved requests, plus borrower **Cancel Request** for pending requests.
+- **Two-Tab Dashboard & Trust Layer**:
+  - *Requests for my items*: Approve, Decline, Mark Returned, and rate borrowers 1–5 stars with an optional comment.
+  - *My borrow requests*: Status tracking, **Overdue (X days)** badges, and owner contact details revealed only after approval.
+- **Console Email Notifications**: Sends emails via Django's console mailer on new request, approved, declined, returned, and overdue reminders (`python manage.py send_overdue_reminders`).
 
 ## Quick Start
 
@@ -30,13 +35,17 @@ All demo accounts use password `sharehub123`:
 - `rohan` (Block B)
 - `maya` (Green Park)
 
-### Run Tests
+### Useful Commands
 ```powershell
+# Run full test suite
 python manage.py test
+
+# Send overdue reminder emails to console
+python manage.py send_overdue_reminders
 ```
 
 ## 2-Minute Demo Script
-1. **Browse & Filter (0:00–0:25)**: Open `/` logged out. Search for `"Drill"` or filter by `Equipment` / `Block A`. Point out the `Available` and `Lent out` badges.
-2. **Request to Borrow & Contact Privacy (0:25–0:55)**: Log in as `rohan` (`sharehub123`), open `Aluminum Step Ladder (6 ft)`, and show that the owner's phone number is hidden. Submit a borrow request with pickup and return dates.
-3. **Approve & Contact Reveal (0:55–1:25)**: Log in as `ananya` (`sharehub123`), open **Dashboard -> Requests for my items**, point out `rohan`'s *"1 returned on time"* reliability count and the **Overdue** flag on the seeded overdue item, then click **Approve** on `rohan`'s request.
-4. **Return & Availability Reset (1:25–2:00)**: Switch back to `rohan` to show the revealed owner phone number, then as `ananya` click **Mark Returned** to show the item flipping back to `Available` and `rohan`'s on-time return count incrementing.
+1. **Landing & Browse (0:00–0:25)**: Open `/` to show the pitch and live community counts, then click **Browse Items**. Filter by category or area and point out the `Available` and `Lent out` badges.
+2. **Booked Dates & Borrow Request (0:25–0:55)**: Log in as `rohan` (`sharehub123`), open `Aluminum Step Ladder (6 ft)`, note that the owner's phone is hidden and booked dates are shown, and submit a borrow request.
+3. **Approve, Overdue Badge & Contact Reveal (0:55–1:30)**: Log in as `ananya` (`sharehub123`), open **Dashboard -> Requests for my items**, show `rohan`'s reliability count and the **Overdue (X days)** badge on the seeded overdue item, then click **Approve** on `rohan`'s request (check the server console for the email notification).
+4. **Return & Rate Borrower (1:30–2:00)**: Switch to `rohan` to show the revealed owner phone number, then as `ananya` click **Mark Returned** and submit a **5 ★** rating. Show `rohan`'s updated profile with **Returned on time** and **Average rating**.

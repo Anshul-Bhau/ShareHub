@@ -454,3 +454,32 @@ class TrustAndReliabilityTests(TestCase):
         self.client.post(reverse('request_action', args=[req.pk, 'return']))
         self.assertEqual(len(mail.outbox), 4)
         self.assertIn('Return confirmed', mail.outbox[3].subject)
+
+
+class LandingPageTests(TestCase):
+    def test_landing_page_shows_pitch_live_counts_and_browse_button(self):
+        owner = User.objects.create_user(username='l_owner', password='password123')
+        borrower = User.objects.create_user(username='l_borrower', password='password123')
+        item = Item.objects.create(
+            owner=owner,
+            title='Garden Hose',
+            category=Item.Category.EQUIPMENT,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+        today = timezone.localdate()
+        BorrowRequest.objects.create(
+            item=item,
+            borrower=borrower,
+            status=BorrowRequest.Status.RETURNED,
+            requested_from=today - timedelta(days=2),
+            due_date=today - timedelta(days=1),
+            returned_at=today - timedelta(days=1),
+        )
+
+        resp = self.client.get(reverse('landing'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Browse Items')
+        self.assertContains(resp, 'Items shared')
+        self.assertContains(resp, 'Community members')
+        self.assertContains(resp, 'Successful returns')
