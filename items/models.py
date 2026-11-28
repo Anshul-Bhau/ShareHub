@@ -306,3 +306,28 @@ class WantedOffer(models.Model):
 
     def __str__(self):
         return f'Offer by {self.offered_by.username} on {self.wanted.title}'
+
+
+class LoanExtension(models.Model):
+    """A borrower's request to extend the due_date of an approved BorrowRequest."""
+
+    class Status(models.TextChoices):
+        PENDING = 'Pending', 'Pending'
+        APPROVED = 'Approved', 'Approved'
+        DECLINED = 'Declined', 'Declined'
+        CANCELLED = 'Cancelled', 'Cancelled'
+
+    borrow_request = models.ForeignKey(
+        BorrowRequest, on_delete=models.CASCADE, related_name='extensions'
+    )
+    requested_due_date = models.DateField()
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Extension to {self.requested_due_date} for {self.borrow_request} ({self.status})'

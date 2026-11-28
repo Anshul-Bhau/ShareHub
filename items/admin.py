@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
+from .models import BorrowRequest, Issue, Item, ItemWanted, LoanExtension, Profile, WantedOffer
 
 
 @admin.register(Profile)
@@ -41,3 +41,10 @@ class ItemWantedAdmin(admin.ModelAdmin):
 class WantedOfferAdmin(admin.ModelAdmin):
     list_display = ('wanted', 'offered_by', 'item', 'created_at')
     search_fields = ('wanted__title', 'offered_by__username', 'message')
+
+
+@admin.register(LoanExtension)
+class LoanExtensionAdmin(admin.ModelAdmin):
+    list_display = ('borrow_request', 'requested_due_date', 'status', 'created_at', 'decided_at')
+    list_filter = ('status', 'requested_due_date')
+    search_fields = ('borrow_request__item__title', 'borrow_request__borrower__username', 'reason')
