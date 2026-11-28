@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -136,3 +136,123 @@ class ShareHubFlowTests(TestCase):
         self.client.login(username='owner1', password='password123')
         resp = self.client.get(reverse('dashboard'))
         self.assertContains(resp, 'Overdue')
+
+
+class SecurityAndValidationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='sec_owner', password='password123')
+        self.other = User.objects.create_user(username='sec_other', password='password123')
+        self.item = Item.objects.create(
+            owner=self.owner,
+            title='Level Tool',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+        today = timezone.localdate()
+        self.req = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.other,
+            requested_from=today + timedelta(days=1),
+            due_date=today + timedelta(days=3),
+        )
+
+    def test_action_views_require_post_login_and_owner(self):
+        for action in ('approve', 'decline', 'return'):
+            url = reverse('request_action', args=[self.req.pk, action])
+
+            # Anonymous -> redirect to login
+            anon_resp = self.client.post(url)
+            self.assertEqual(anon_resp.status_code, 302)
+            self.assertIn('/accounts/login/', anon_resp.url)
+
+            # Authenticated non-owner -> GET gives 405, POST gives 403
+            self.client.login(username='sec_other', password='password123')
+            self.assertEqual(self.client.get(url).status_code, 405)
+            self.assertEqual(self.client.post(url).status_code, 403)
+            self.client.logout()
+
+            # Owner GET -> 405
+            self.client.login(username='sec_owner', password='password123')
+            self.assertEqual(self.client.get(url).status_code, 405)
+            self.client.logout()
+
+    def test_edit_requires_login_and_owner(self):
+        url = reverse('item_edit', args=[self.item.pk])
+        anon_resp = self.client.get(url)
+        self.assertEqual(anon_resp.status_code, 302)
+        self.assertIn('/accounts/login/', anon_resp.url)
+
+        self.client.login(username='sec_other', password='password123')
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {'title': 'Hacked'}).status_code, 403)
+
+    def test_borrow_validation_self_past_and_invalid_dates(self):
+        today = timezone.localdate()
+        url = reverse('item_detail', args=[self.item.pk])
+
+        # Owner cannot borrow own item
+        self.client.login(username='sec_owner', password='password123')
+        resp = self.client.post(
+            url,
+            {
+                'requested_from': today.isoformat(),
+                'due_date': (today + timedelta(days=1)).isoformat(),
+                'message': 'Self borrow',
+            },
+            follow=True,
+        )
+        self.assertContains(resp, 'cannot borrow your own item')
+        self.assertEqual(BorrowRequest.objects.filter(borrower=self.owner).count(), 0)
+
+        # Past start date rejected
+        self.client.login(username='sec_other', password='password123')
+        resp_past = self.client.post(
+            url,
+            {
+                'requested_from': (today - timedelta(days=1)).isoformat(),
+                'due_date': (today + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertContains(resp_past, 'Start date cannot be in the past.')
+
+        # Due date before start date rejected
+        resp_order = self.client.post(
+            url,
+            {
+                'requested_from': (today + timedelta(days=5)).isoformat(),
+                'due_date': (today + timedelta(days=2)).isoformat(),
+            },
+        )
+        self.assertContains(resp_order, 'Return due date must be on or after the start date.')
+
+    def test_overlapping_approved_request_rejected_on_submit(self):
+        today = timezone.localdate()
+        self.req.status = BorrowRequest.Status.APPROVED
+        self.req.save()
+        self.item.is_available = False
+        self.item.save()
+
+        third = User.objects.create_user(username='sec_third', password='password123')
+        self.client.login(username='sec_third', password='password123')
+        resp = self.client.post(
+            reverse('item_detail', args=[self.item.pk]),
+            {
+                'requested_from': (today + timedelta(days=2)).isoformat(),
+                'due_date': (today + timedelta(days=4)).isoformat(),
+                'message': 'Overlap attempt',
+            },
+        )
+        self.assertContains(resp, 'already lent out during those dates')
+        self.assertEqual(BorrowRequest.objects.filter(borrower=third).count(), 0)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'])
+    def test_friendly_404_and_403_pages(self):
+        resp_404 = self.client.get('/items/999999/')
+        self.assertEqual(resp_404.status_code, 404)
+        self.assertContains(resp_404, "We couldn't find that page", status_code=404)
+
+        self.client.login(username='sec_other', password='password123')
+        resp_403 = self.client.get(reverse('item_edit', args=[self.item.pk]))
+        self.assertEqual(resp_403.status_code, 403)
+        self.assertContains(resp_403, "You don't have permission to do that", status_code=403)

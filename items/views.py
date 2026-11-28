@@ -1,9 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -139,7 +139,7 @@ def item_edit(request, pk):
     """Edit an existing item (owner only)."""
     item = get_object_or_404(Item, pk=pk)
     if item.owner != request.user:
-        return HttpResponseForbidden('Only the item owner can edit this listing.')
+        raise PermissionDenied('Only the item owner can edit this listing.')
 
     if request.method == 'POST':
         form = ItemForm(request.POST, request.FILES, instance=item)
@@ -197,7 +197,7 @@ def request_action(request, pk, action):
     item = Item.objects.select_for_update().get(pk=borrow_req.item_id)
 
     if item.owner != request.user:
-        return HttpResponseForbidden('Only the item owner can manage this request.')
+        raise PermissionDenied('Only the item owner can manage this request.')
 
     if action == 'approve':
         if borrow_req.status != BorrowRequest.Status.PENDING:

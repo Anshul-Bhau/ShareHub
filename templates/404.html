@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Page Not Found &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-8 text-center mt-8">
+    <p class="text-sm font-bold uppercase tracking-wider text-emerald-700">404</p>
+    <h1 class="text-2xl font-bold text-slate-900 mt-1">We couldn't find that page</h1>
+    <p class="text-sm text-slate-500 mt-2">The item or page you're looking for may have been removed or moved.</p>
+    <a href="{% url 'item_list' %}" class="mt-6 inline-flex items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+        Back to Browse
+    </a>
+</div>
+{% endblock %}

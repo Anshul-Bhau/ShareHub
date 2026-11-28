@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Access Denied &mdash; ShareHub{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-8 text-center mt-8">
+    <p class="text-sm font-bold uppercase tracking-wider text-rose-600">403</p>
+    <h1 class="text-2xl font-bold text-slate-900 mt-1">You don't have permission to do that</h1>
+    <p class="text-sm text-slate-500 mt-2">{{ exception|default:"Only the owner of this item can perform this action." }}</p>
+    <a href="{% url 'item_list' %}" class="mt-6 inline-flex items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors">
+        Back to Browse
+    </a>
+</div>
+{% endblock %}
