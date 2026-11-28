@@ -89,6 +89,13 @@
                     <p class="text-xs text-slate-500 mt-1">
                         {{ item.category }} &bull; {{ item.condition }} &bull; {{ item.area }}
                     </p>
+                    {% if item.min_trust_level != 'Anyone' %}
+                        <p class="mt-1.5">
+                            <span class="inline-flex items-center rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                                {{ item.min_trust_level }}+ only
+                            </span>
+                        </p>
+                    {% endif %}
                     {% if item.description %}
                         <p class="text-sm text-slate-600 mt-2 line-clamp-2">{{ item.description }}</p>
                     {% endif %}

@@ -778,3 +778,88 @@ class TrustLevelTests(TestCase):
         self._add_return(on_time=False)
         self.assertEqual(self.borrower.profile.trust_level, 'New')
         self.assertEqual(self.borrower.profile.trust_rank, 0)
+
+
+class TrustEnforcementTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='te_owner', password='password123')
+        self.new_user = User.objects.create_user(username='te_new', password='password123')
+        self.reliable_user = User.objects.create_user(username='te_reliable', password='password123')
+
+        self.normal_item = Item.objects.create(
+            owner=self.owner,
+            title='Basic Hammer',
+            category=Item.Category.TOOL,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+        )
+        self.reliable_item = Item.objects.create(
+            owner=self.owner,
+            title='DSLR Camera',
+            category=Item.Category.EQUIPMENT,
+            condition=Item.Condition.LIKE_NEW,
+            area='Block A',
+            min_trust_level=Item.MinTrustLevel.RELIABLE,
+        )
+
+        today = timezone.localdate()
+        for _ in range(2):
+            BorrowRequest.objects.create(
+                item=self.normal_item,
+                borrower=self.reliable_user,
+                status=BorrowRequest.Status.RETURNED,
+                requested_from=today - timedelta(days=5),
+                due_date=today - timedelta(days=2),
+                returned_at=today - timedelta(days=2),
+            )
+
+    def test_existing_items_default_to_anyone_and_owner_setting_saves(self):
+        self.assertEqual(self.normal_item.min_trust_level, Item.MinTrustLevel.ANYONE)
+
+        self.client.login(username='te_owner', password='password123')
+        resp = self.client.post(
+            reverse('item_create'),
+            {
+                'title': 'Drone Kit',
+                'description': 'Careful use only.',
+                'category': Item.Category.EQUIPMENT,
+                'condition': Item.Condition.LIKE_NEW,
+                'area': 'Block A',
+                'min_trust_level': Item.MinTrustLevel.TRUSTED,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        drone = Item.objects.get(title='Drone Kit')
+        self.assertEqual(drone.min_trust_level, Item.MinTrustLevel.TRUSTED)
+
+    def test_new_user_blocked_and_reliable_user_allowed(self):
+        today = timezone.localdate()
+        url = reverse('item_detail', args=[self.reliable_item.pk])
+
+        # New user is blocked
+        self.client.login(username='te_new', password='password123')
+        blocked_resp = self.client.post(
+            url,
+            {
+                'requested_from': today.isoformat(),
+                'due_date': (today + timedelta(days=2)).isoformat(),
+                'message': 'Can I borrow this?',
+            },
+            follow=True,
+        )
+        self.assertContains(blocked_resp, 'requires Reliable trust level or higher')
+        self.assertEqual(BorrowRequest.objects.filter(item=self.reliable_item, borrower=self.new_user).count(), 0)
+
+        # Reliable user is allowed
+        self.client.login(username='te_reliable', password='password123')
+        ok_resp = self.client.post(
+            url,
+            {
+                'requested_from': today.isoformat(),
+                'due_date': (today + timedelta(days=2)).isoformat(),
+                'message': 'I have 2 on-time returns.',
+            },
+            follow=True,
+        )
+        self.assertContains(ok_resp, 'Borrow request sent')
+        self.assertEqual(BorrowRequest.objects.filter(item=self.reliable_item, borrower=self.reliable_user).count(), 1)

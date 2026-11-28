@@ -123,6 +123,13 @@ def item_detail(request, pk):
             messages.error(request, 'You cannot borrow your own item.')
             return redirect('item_detail', pk=item.pk)
 
+        if request.user.profile.trust_rank < item.required_trust_rank:
+            messages.error(
+                request,
+                f'This item requires {item.min_trust_level} trust level or higher (your current level is {request.user.profile.trust_level}).',
+            )
+            return redirect('item_detail', pk=item.pk)
+
         form = BorrowRequestForm(request.POST)
         if form.is_valid():
             start = form.cleaned_data['requested_from']

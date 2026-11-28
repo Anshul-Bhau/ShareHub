@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from items.models import BorrowRequest, Issue, Item, Profile
+from items.models import BorrowRequest, Issue, Item, ItemWanted, Profile, WantedOffer
 
 
 DEMO_USERS = [
@@ -175,8 +175,101 @@ class Command(BaseCommand):
             },
         )
 
+        # Set one demo item to Reliable only
+        projector = items_by_title['Projector (1080p Mini)']
+        projector.min_trust_level = Item.MinTrustLevel.RELIABLE
+        projector.save()
+
+        # Make demo users cover all three trust levels:
+        # - rohan: Reliable (2 on-time returns)
+        # - ananya: Trusted (5 on-time returns with 5-star ratings)
+        # - maya: New (0 completed returns)
+        BorrowRequest.objects.get_or_create(
+            item=items_by_title['Camping Tent (2-Person)'],
+            borrower=users['rohan'],
+            requested_from=today - timedelta(days=20),
+            due_date=today - timedelta(days=15),
+            defaults={
+                'status': BorrowRequest.Status.RETURNED,
+                'returned_at': today - timedelta(days=15),
+                'borrower_rating': 5,
+                'message': 'Weekend trek.',
+            },
+        )
+        for idx in range(5):
+            BorrowRequest.objects.get_or_create(
+                item=items_by_title['Atomic Habits'],
+                borrower=users['ananya'],
+                requested_from=today - timedelta(days=30 + idx * 5),
+                due_date=today - timedelta(days=28 + idx * 5),
+                defaults={
+                    'status': BorrowRequest.Status.RETURNED,
+                    'returned_at': today - timedelta(days=28 + idx * 5),
+                    'borrower_rating': 5,
+                    'message': f'Demo return #{idx + 1}',
+                },
+            )
+
+        # 4 Request Board posts (different areas and statuses, one with an offer)
+        wanted_1, _ = ItemWanted.objects.get_or_create(
+            requester=users['maya'],
+            title='Need a Stud Finder for Saturday',
+            defaults={
+                'description': 'Hanging a heavy mirror in the living room.',
+                'category': Item.Category.TOOL,
+                'area': 'Green Park',
+                'needed_from': today + timedelta(days=1),
+                'needed_until': today + timedelta(days=2),
+                'status': ItemWanted.Status.OPEN,
+            },
+        )
+        WantedOffer.objects.get_or_create(
+            wanted=wanted_1,
+            offered_by=users['ananya'],
+            defaults={
+                'item': items_by_title['Cordless Power Drill'],
+                'message': 'I have a drill and can check if I have a stud finder too.',
+            },
+        )
+        ItemWanted.objects.get_or_create(
+            requester=users['rohan'],
+            title='Looking for a Folding Camp Chair',
+            defaults={
+                'description': 'Need one extra chair for Sunday evening.',
+                'category': Item.Category.OTHER,
+                'area': 'Block B',
+                'needed_from': today + timedelta(days=2),
+                'needed_until': today + timedelta(days=4),
+                'status': ItemWanted.Status.OPEN,
+            },
+        )
+        ItemWanted.objects.get_or_create(
+            requester=users['ananya'],
+            title='Need Python Crash Course Book',
+            defaults={
+                'description': 'Helping a cousin prepare for interviews.',
+                'category': Item.Category.BOOK,
+                'area': 'Block A',
+                'needed_from': today + timedelta(days=1),
+                'needed_until': today + timedelta(days=7),
+                'status': ItemWanted.Status.FULFILLED,
+            },
+        )
+        ItemWanted.objects.get_or_create(
+            requester=users['maya'],
+            title='Projector Screen (6 ft)',
+            defaults={
+                'description': 'No longer needed, found a blank wall!',
+                'category': Item.Category.EQUIPMENT,
+                'area': 'Green Park',
+                'needed_from': today + timedelta(days=3),
+                'needed_until': today + timedelta(days=5),
+                'status': ItemWanted.Status.CLOSED,
+            },
+        )
+
         self.stdout.write(
             self.style.SUCCESS(
-                'Seeded 3 demo users, manager1 (Block A, password: sharehub123), 12 items, sample requests, and 4 issues.'
+                'Seeded 3 demo users (New/Reliable/Trusted), manager1, 12 items, sample requests, 4 issues, and 4 board posts.'
             )
         )

@@ -31,8 +31,9 @@
                 </div>
                 <div class="flex items-center gap-3 text-sm">
                     {% if user.is_authenticated %}
-                        <a href="{% url 'profile' %}" class="text-slate-600 hover:text-emerald-700 font-medium">
-                            {{ user.username }}{% if user.profile.area %} <span class="text-slate-400">({{ user.profile.area }})</span>{% endif %}
+                        <a href="{% url 'profile' %}" class="text-slate-600 hover:text-emerald-700 font-medium inline-flex items-center gap-1.5">
+                            <span>{{ user.username }}{% if user.profile.area %} <span class="text-slate-400">({{ user.profile.area }})</span>{% endif %}</span>
+                            <span class="hidden sm:inline-flex">{% include "items/_trust_badge.html" with profile=user.profile %}</span>
                         </a>
                         <form method="post" action="{% url 'logout' %}" class="inline">
                             {% csrf_token %}

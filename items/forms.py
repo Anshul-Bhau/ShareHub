@@ -64,14 +64,18 @@ class ProfileForm(forms.ModelForm):
 class ItemForm(forms.ModelForm):
     class Meta:
         model = Item
-        fields = ('title', 'description', 'category', 'condition', 'area', 'photo')
+        fields = ('title', 'description', 'category', 'condition', 'area', 'min_trust_level', 'photo')
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['min_trust_level'].required = False
         _apply_input_styles(self)
+
+    def clean_min_trust_level(self):
+        return self.cleaned_data.get('min_trust_level') or Item.MinTrustLevel.ANYONE
 
 
 class BorrowRequestForm(forms.ModelForm):

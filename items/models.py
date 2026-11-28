@@ -106,6 +106,11 @@ class Item(models.Model):
         FAIR = 'Fair', 'Fair'
         WORN = 'Worn', 'Worn'
 
+    class MinTrustLevel(models.TextChoices):
+        ANYONE = 'Anyone', 'Anyone'
+        RELIABLE = 'Reliable', 'Reliable'
+        TRUSTED = 'Trusted', 'Trusted'
+
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='owned_items')
     title = models.CharField(max_length=150)
     description = models.TextField(blank=True)
@@ -113,6 +118,12 @@ class Item(models.Model):
     condition = models.CharField(max_length=20, choices=Condition.choices, default=Condition.GOOD)
     photo = models.ImageField(upload_to='items/', blank=True, null=True)
     area = models.CharField('Neighbourhood / Area', max_length=120)
+    min_trust_level = models.CharField(
+        'Minimum Borrower Trust',
+        max_length=20,
+        choices=MinTrustLevel.choices,
+        default=MinTrustLevel.ANYONE,
+    )
     is_available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -121,6 +132,10 @@ class Item(models.Model):
 
     def __str__(self):
         return f'{self.title} ({self.owner.username})'
+
+    @property
+    def required_trust_rank(self):
+        return {'Anyone': 0, 'Reliable': 1, 'Trusted': 2}.get(self.min_trust_level, 0)
 
     def has_overlapping_approved_request(self, start_date, end_date, exclude_pk=None):
         """Return True if an approved request overlaps [start_date, end_date]."""

@@ -50,8 +50,9 @@
                                     </span>
                                 {% endif %}
                             </div>
-                            <p class="text-sm text-slate-600">
-                                Requested by <strong>{{ req.borrower.username }}</strong>
+                            <p class="text-sm text-slate-600 flex flex-wrap items-center gap-1.5">
+                                <span>Requested by <strong>{{ req.borrower.username }}</strong></span>
+                                {% include "items/_trust_badge.html" with profile=req.borrower.profile %}
                                 <span class="text-xs text-slate-500">
                                     ({{ req.borrower.profile.returned_on_time_count }} returned on time{% if req.borrower.profile.average_rating %} &bull; ★ {{ req.borrower.profile.average_rating }}/5{% endif %})
                                 </span>
