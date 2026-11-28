@@ -8,14 +8,24 @@ from django.utils import timezone
 
 
 class Profile(models.Model):
-    """Stores community area and contact phone for a user."""
+    """Stores community area, contact phone, and role for a user."""
+
+    class Role(models.TextChoices):
+        MEMBER = 'member', 'Member'
+        MANAGER = 'manager', 'Community Manager'
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     area = models.CharField('Neighbourhood / Area', max_length=120, blank=True)
     phone = models.CharField('Phone Number', max_length=30, blank=True)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.MEMBER)
+    managed_area = models.CharField('Managed Area', max_length=120, blank=True)
 
     def __str__(self):
         return f'{self.user.username} ({self.area or "No area"})'
+
+    @property
+    def is_manager(self):
+        return self.role == self.Role.MANAGER
 
     @property
     def returned_on_time_count(self):
@@ -144,3 +154,59 @@ class BorrowRequest(models.Model):
             and self.returned_at is not None
             and self.returned_at <= self.due_date
         )
+
+
+class Issue(models.Model):
+    """An issue reported by a member for a Community Manager to review."""
+
+    class Category(models.TextChoices):
+        DAMAGED_ITEM = 'Damaged item', 'Damaged item'
+        NOT_RETURNED = 'Not returned', 'Not returned'
+        DISPUTE = 'Dispute', 'Dispute'
+        SAFETY = 'Safety', 'Safety'
+        OTHER = 'Other', 'Other'
+
+    class Status(models.TextChoices):
+        OPEN = 'Open', 'Open'
+        IN_PROGRESS = 'In Progress', 'In Progress'
+        RESOLVED = 'Resolved', 'Resolved'
+
+    reporter = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reported_issues')
+    item = models.ForeignKey(
+        Item, on_delete=models.SET_NULL, null=True, blank=True, related_name='issues'
+    )
+    borrow_request = models.ForeignKey(
+        BorrowRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='issues'
+    )
+    area = models.CharField(max_length=120, blank=True)
+    category = models.CharField(
+        max_length=30, choices=Category.choices, default=Category.OTHER
+    )
+    description = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    manager_note = models.TextField(blank=True)
+    resolved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='resolved_issues',
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.category} by {self.reporter.username} ({self.status})'
+
+    def save(self, *args, **kwargs):
+        if not self.area:
+            if self.item and self.item.area:
+                self.area = self.item.area
+            elif self.borrow_request and self.borrow_request.item and self.borrow_request.item.area:
+                self.area = self.borrow_request.item.area
+            elif hasattr(self.reporter, 'profile') and self.reporter.profile.area:
+                self.area = self.reporter.profile.area
+        super().save(*args, **kwargs)

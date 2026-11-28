@@ -1,11 +1,12 @@
 from django.contrib import admin
-from .models import BorrowRequest, Item, Profile
+from .models import BorrowRequest, Issue, Item, Profile
 
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'area', 'phone')
-    search_fields = ('user__username', 'area', 'phone')
+    list_display = ('user', 'area', 'phone', 'role', 'managed_area')
+    list_filter = ('role', 'area', 'managed_area')
+    search_fields = ('user__username', 'area', 'phone', 'managed_area')
 
 
 @admin.register(Item)
@@ -20,3 +21,10 @@ class BorrowRequestAdmin(admin.ModelAdmin):
     list_display = ('item', 'borrower', 'status', 'requested_from', 'due_date', 'returned_at', 'created_at')
     list_filter = ('status', 'requested_from', 'due_date')
     search_fields = ('item__title', 'borrower__username', 'message')
+
+
+@admin.register(Issue)
+class IssueAdmin(admin.ModelAdmin):
+    list_display = ('category', 'reporter', 'item', 'area', 'status', 'resolved_by', 'created_at')
+    list_filter = ('status', 'category', 'area')
+    search_fields = ('description', 'manager_note', 'reporter__username', 'item__title', 'area')
