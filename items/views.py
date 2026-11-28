@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -341,6 +341,65 @@ def cancel_extension(request, pk):
 
 
 @login_required
+@require_POST
+def extension_action(request, pk, action):
+    """Owner-only Approve or Decline for a Pending LoanExtension."""
+    ext_lookup = get_object_or_404(
+        LoanExtension.objects.select_related('borrow_request', 'borrow_request__item'),
+        pk=pk,
+    )
+    if ext_lookup.borrow_request.item.owner != request.user:
+        raise PermissionDenied('Only the item owner can manage extension requests.')
+
+    if action not in ('approve', 'decline'):
+        messages.error(request, 'Unknown extension action.')
+        return redirect('dashboard')
+
+    try:
+        with transaction.atomic():
+            # Lock Item first, then LoanExtension and BorrowRequest
+            item = Item.objects.select_for_update().get(pk=ext_lookup.borrow_request.item_id)
+            ext = LoanExtension.objects.select_for_update().get(pk=ext_lookup.pk)
+            borrow_req = BorrowRequest.objects.select_for_update().get(pk=ext.borrow_request_id)
+
+            if ext.status != LoanExtension.Status.PENDING:
+                messages.info(request, 'This extension request has already been processed.')
+                return redirect('dashboard')
+
+            if action == 'decline':
+                ext.status = LoanExtension.Status.DECLINED
+                ext.decided_at = timezone.now()
+                ext.save()
+                messages.info(request, 'Extension request declined.')
+                return redirect('dashboard')
+
+            if borrow_req.status != BorrowRequest.Status.APPROVED:
+                messages.error(request, 'Cannot approve: the borrow request is no longer active.')
+                return redirect('dashboard')
+
+            overlap_start = borrow_req.due_date + timedelta(days=1)
+            if item.has_overlapping_approved_request(
+                overlap_start, ext.requested_due_date, exclude_pk=borrow_req.pk
+            ):
+                messages.error(request, 'Cannot approve: the item is booked on those dates.')
+                return redirect('dashboard')
+
+            borrow_req.due_date = ext.requested_due_date
+            borrow_req.save()
+            ext.status = LoanExtension.Status.APPROVED
+            ext.decided_at = timezone.now()
+            ext.save()
+            messages.success(
+                request,
+                f'Extension approved! New due date is {borrow_req.due_date.strftime("%b %d, %Y")}.',
+            )
+    except OperationalError:
+        messages.error(request, 'The database is temporarily busy. Please try again in a moment.')
+
+    return redirect('dashboard')
+
+
+@login_required
 def dashboard(request):
     """Two-tab dashboard: incoming requests for my items, and my outgoing borrow requests."""
     active_tab = request.GET.get('tab', 'incoming')
@@ -432,6 +491,10 @@ def request_action(request, pk, action):
             ).exists()
             item.is_available = not has_other_active
             item.save()
+            borrow_req.extensions.filter(status=LoanExtension.Status.PENDING).update(
+                status=LoanExtension.Status.CANCELLED,
+                decided_at=timezone.now(),
+            )
             notify_request_returned(borrow_req)
 
             if today <= borrow_req.due_date:

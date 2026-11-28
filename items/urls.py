@@ -16,6 +16,7 @@ urlpatterns = [
     path('requests/<int:pk>/rate/', views.rate_borrower, name='rate_borrower'),
     path('requests/<int:pk>/<str:action>/', views.request_action, name='request_action'),
     path('extensions/<int:pk>/cancel/', views.cancel_extension, name='cancel_extension'),
+    path('extensions/<int:pk>/<str:action>/', views.extension_action, name='extension_action'),
     path('issues/report/', views.report_issue, name='report_issue'),
     path('my-reports/', views.my_reports, name='my_reports'),
     path('manager/', views.manager_dashboard, name='manager_dashboard'),

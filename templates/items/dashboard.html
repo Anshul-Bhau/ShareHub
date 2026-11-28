@@ -118,6 +118,33 @@
                             </a>
                         </div>
                     </div>
+
+                    {% if req.pending_extension %}
+                        {% with ext=req.pending_extension %}
+                            <div class="mt-4 pt-3 border-t border-amber-200 bg-amber-50/70 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div class="text-xs text-amber-950">
+                                    <p class="font-semibold">Pending extension to {{ ext.requested_due_date|date:"M j, Y" }}</p>
+                                    {% if ext.reason %}
+                                        <p class="text-amber-800 mt-0.5">Reason: "{{ ext.reason }}"</p>
+                                    {% endif %}
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <form method="post" action="{% url 'extension_action' ext.pk 'approve' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors">
+                                            Approve
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{% url 'extension_action' ext.pk 'decline' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+                                            Decline
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endwith %}
+                    {% endif %}
                 </div>
             {% endfor %}
         </div>

@@ -971,3 +971,94 @@ class LoanExtensionBorrowerTests(TestCase):
         self.assertContains(r_cancel, 'Extension request cancelled')
         ext.refresh_from_db()
         self.assertEqual(ext.status, LoanExtension.Status.CANCELLED)
+
+
+class LoanExtensionOwnerTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username='leo_owner', email='owner@example.com', password='password123'
+        )
+        self.borrower = User.objects.create_user(
+            username='leo_borrower', email='borrower@example.com', password='password123'
+        )
+        self.other = User.objects.create_user(username='leo_other', password='password123')
+        self.item = Item.objects.create(
+            owner=self.owner,
+            title='Carpet Cleaner',
+            category=Item.Category.EQUIPMENT,
+            condition=Item.Condition.GOOD,
+            area='Block A',
+            is_available=False,
+        )
+        today = timezone.localdate()
+        self.req = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today - timedelta(days=3),
+            due_date=today - timedelta(days=1),
+        )
+        self.ext = LoanExtension.objects.create(
+            borrow_request=self.req,
+            requested_due_date=today + timedelta(days=2),
+            reason='Deep cleaning',
+        )
+
+    def test_only_owner_can_approve_or_decline(self):
+        for action in ('approve', 'decline'):
+            url = reverse('extension_action', args=[self.ext.pk, action])
+            self.client.login(username='leo_borrower', password='password123')
+            self.assertEqual(self.client.post(url).status_code, 403)
+            self.client.login(username='leo_other', password='password123')
+            self.assertEqual(self.client.post(url).status_code, 403)
+
+    def test_approve_updates_due_date_overdue_and_idempotent_second_approve(self):
+        self.assertTrue(self.req.is_overdue)
+
+        self.client.login(username='leo_owner', password='password123')
+        resp = self.client.post(
+            reverse('extension_action', args=[self.ext.pk, 'approve']),
+            follow=True,
+        )
+        self.assertContains(resp, 'Extension approved')
+
+        self.req.refresh_from_db()
+        self.ext.refresh_from_db()
+        self.assertEqual(self.req.due_date, self.ext.requested_due_date)
+        self.assertFalse(self.req.is_overdue)
+        self.assertEqual(self.ext.status, LoanExtension.Status.APPROVED)
+        self.assertIsNotNone(self.ext.decided_at)
+
+        # Second approve changes nothing
+        old_decided = self.ext.decided_at
+        resp2 = self.client.post(
+            reverse('extension_action', args=[self.ext.pk, 'approve']),
+            follow=True,
+        )
+        self.assertContains(resp2, 'already been processed')
+        self.ext.refresh_from_db()
+        self.assertEqual(self.ext.decided_at, old_decided)
+
+    def test_returning_request_cancels_pending_extension_and_extended_return_counts_on_time(self):
+        # Approve first, then return on today (which is <= extended due_date)
+        self.client.login(username='leo_owner', password='password123')
+        self.client.post(reverse('extension_action', args=[self.ext.pk, 'approve']))
+        self.client.post(reverse('request_action', args=[self.req.pk, 'return']))
+        self.assertEqual(self.borrower.profile.returned_on_time_count, 1)
+
+        # New loan with pending extension -> marking returned cancels pending extension
+        today = timezone.localdate()
+        req2 = BorrowRequest.objects.create(
+            item=self.item,
+            borrower=self.borrower,
+            status=BorrowRequest.Status.APPROVED,
+            requested_from=today,
+            due_date=today + timedelta(days=2),
+        )
+        ext2 = LoanExtension.objects.create(
+            borrow_request=req2,
+            requested_due_date=today + timedelta(days=5),
+        )
+        self.client.post(reverse('request_action', args=[req2.pk, 'return']))
+        ext2.refresh_from_db()
+        self.assertEqual(ext2.status, LoanExtension.Status.CANCELLED)
